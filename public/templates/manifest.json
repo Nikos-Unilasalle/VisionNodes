@@ -125,6 +125,11 @@
     "file": "sphere_counting_hough.vn"
   },
   {
+    "name": "Cave Pearls Analysis",
+    "description": "Cave pearls in a counting frame, measured one by one. The wooden frame is found by its colour (Channel Formula on hue and saturation, Fill Holes, Keep Largest Blobs) and only its inside is kept; an Adaptive Threshold (robust to uneven lighting) and a Blob Filter give the pearl mask. Hough Circles in three radius bands, checked by Circle Verify, seed each pearl (pearls Hough missed are added from the mask), and Watershed splits the pearls that touch. Region Properties measure each pearl; a Python Node converts to mm and computes the population statistics: count, density, surface cover, D10/D50/D90, Folk & Ward sorting and skewness, circularity, roundness, sphericity, solidity, diameter-circularity correlation, volume and calcite mass. K-Means sorts the pearls into three size classes (cluster map), a second map shows circularity, and the Sphere Final Report gathers everything (CSV export).",
+    "file": "cave_pearls_analysis.vn"
+  },
+  {
     "name": "Forensic Foot Print Analysis",
     "description": "Forensic footwear morphometry pipeline. Computes Staheli Arch Index, heel/forefoot width ratio, asymmetry score, and pressure centroid from the auto-deskewed binary mask. Includes mm calibration via interactive line drawing. Outputs a labeled color-zone visualization and full metrics dict.",
     "file": "footprint_morphometry.vn"
