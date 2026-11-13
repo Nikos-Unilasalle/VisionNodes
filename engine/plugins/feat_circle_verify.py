@@ -73,7 +73,10 @@ def _non_overlapping(c, order, spacing):
         "- Coverage: the fraction of rays where that rim is found (closed outline).\n"
         "- Clean interior: no internal wall crossing the circle.\n"
         "Overlapping survivors are suppressed, best score first. Up to three candidate lists "
-        "can be merged (one per radius band). Typical uses: cells, pores, bubbles, beads."
+        "can be merged (one per radius band). Typical uses: cells, pores, bubbles, beads.\n"
+        "Labels Radius shrinks the discs of the Labels output only (Mask keeps the full radius): "
+        "at 0.5-0.6 each label is the core of its object, a clean seed for Watershed, which then "
+        "finds the real outline."
     ),
     inputs=[
         {'id': 'image', 'color': 'image'},
@@ -98,6 +101,7 @@ def _non_overlapping(c, order, spacing):
         {'id': 'rim_tolerance', 'label': 'Rim Search ± (× r)', 'type': 'float', 'default': 0.22, 'min': 0.05, 'max': 0.5, 'step': 0.01},
         {'id': 'spacing', 'label': 'Min Spacing (× r1+r2)', 'type': 'float', 'default': 0.85, 'min': 0.3, 'max': 1.2, 'step': 0.05},
         {'id': 'high_score', 'label': 'High Confidence Score', 'type': 'float', 'default': 1.2, 'min': 0, 'max': 5, 'step': 0.1},
+        {'id': 'label_scale', 'label': 'Labels Radius (× r)', 'type': 'float', 'default': 1.0, 'min': 0.2, 'max': 1.0, 'step': 0.05},
         {'id': 'thickness', 'label': 'Thickness', 'type': 'int', 'default': 1, 'min': 1, 'max': 6},
     ],
 )
@@ -161,12 +165,13 @@ class CircleVerifyNode(NodeProcessor):
 
         high = float(params.get('high_score', 1.2))
         thick = int(params.get('thickness', 1))
+        label_scale = min(1.0, max(0.05, float(params.get('label_scale', 1.0))))
         results = []
         for n, i in enumerate(kept, start=1):
             x, y, r = (float(v) for v in c[i])
             ctr, rad = (int(round(x)), int(round(y))), int(round(r))
             cv2.circle(mask, ctr, rad, 255, -1)
-            cv2.circle(labels, ctr, rad, n, -1)
+            cv2.circle(labels, ctr, max(1, int(round(r * label_scale))), n, -1)
             cv2.circle(out, ctr, rad, (0, 0, 255) if score[i] >= high else (0, 170, 255), thick)
             results.append({
                 'id': n, 'label': f'circle_{n}', '_type': 'graphics', 'shape': 'circle',

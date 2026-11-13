@@ -38,8 +38,10 @@ class MaskOperationsNode(NodeProcessor):
         if len(m2.shape) == 3:
             if m2.shape[2] >= 3: m2 = cv2.cvtColor(m2, cv2.COLOR_BGR2GRAY)
             else: m2 = m2[:, :, 0]
-        m1 = m1.astype(np.uint8)
-        m2 = m2.astype(np.uint8)
+        # A label map (markers, int32) may be wired in: any non-zero label is "in".
+        # A plain astype(uint8) would wrap label 256 to 0 and drop that object.
+        m1 = m1 if m1.dtype == np.uint8 else (m1 > 0).astype(np.uint8) * 255
+        m2 = m2 if m2.dtype == np.uint8 else (m2 > 0).astype(np.uint8) * 255
         
         # Ensure same size
         if m1.shape[:2] != m2.shape[:2]:

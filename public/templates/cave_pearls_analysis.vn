@@ -1,0 +1,1467 @@
+{
+  "nodes": [
+    {
+      "id": "frame-1",
+      "type": "canvas_frame",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "style": {
+        "width": 1060,
+        "height": 900,
+        "zIndex": -1
+      },
+      "data": {
+        "label": "Frame",
+        "params": {
+          "title": "Step 1: Input, Working Size, Counting Frame (auto) & Scale",
+          "color_index": 0
+        }
+      },
+      "width": 1060,
+      "height": 900
+    },
+    {
+      "id": "frame-2",
+      "type": "canvas_frame",
+      "position": {
+        "x": 1120,
+        "y": 0
+      },
+      "style": {
+        "width": 810,
+        "height": 900,
+        "zIndex": -1
+      },
+      "data": {
+        "label": "Frame",
+        "params": {
+          "title": "Step 2: Adaptive Threshold & Blob Filter",
+          "color_index": 1
+        }
+      },
+      "width": 810,
+      "height": 900
+    },
+    {
+      "id": "frame-3",
+      "type": "canvas_frame",
+      "position": {
+        "x": 1990,
+        "y": 0
+      },
+      "style": {
+        "width": 560,
+        "height": 630,
+        "zIndex": -1
+      },
+      "data": {
+        "label": "Frame",
+        "params": {
+          "title": "Step 3: Hough Circles (3 radius bands) & Circle Verify",
+          "color_index": 2
+        }
+      },
+      "width": 560,
+      "height": 630
+    },
+    {
+      "id": "frame-4",
+      "type": "canvas_frame",
+      "position": {
+        "x": 2610,
+        "y": 0
+      },
+      "style": {
+        "width": 1060,
+        "height": 900,
+        "zIndex": -1
+      },
+      "data": {
+        "label": "Frame",
+        "params": {
+          "title": "Step 4: Seeds, Watershed & Shape Measurement",
+          "color_index": 3
+        }
+      },
+      "width": 1060,
+      "height": 900
+    },
+    {
+      "id": "frame-5",
+      "type": "canvas_frame",
+      "position": {
+        "x": 3730,
+        "y": 0
+      },
+      "style": {
+        "width": 1060,
+        "height": 900,
+        "zIndex": -1
+      },
+      "data": {
+        "label": "Frame",
+        "params": {
+          "title": "Step 5: Physical Stats, Size Classes & Final Report",
+          "color_index": 4
+        }
+      },
+      "width": 1060,
+      "height": 900
+    },
+    {
+      "id": "src",
+      "type": "input_image",
+      "position": {
+        "x": 30,
+        "y": 70
+      },
+      "data": {
+        "label": "Image File",
+        "params": {
+          "path": "samples/cave_pearls.jpg",
+          "color_index": 0,
+          "node_note": "Cave pearls under water, photographed from above inside a wooden counting frame."
+        }
+      }
+    },
+    {
+      "id": "work",
+      "type": "geom_resize",
+      "position": {
+        "x": 280,
+        "y": 340
+      },
+      "data": {
+        "label": "Resize",
+        "params": {
+          "mode": 1,
+          "width": 2000,
+          "interpolation": 0,
+          "color_index": 0,
+          "node_note": "Every size in pixels below (Hough radii, threshold window, areas) is tuned for a photo 2000 px wide: the original (e.g. 6240 px) is brought to that width first. The calibration is drawn on this image, so the mm values stay right."
+        }
+      }
+    },
+    {
+      "id": "wood_px",
+      "type": "sci_channel_expr",
+      "position": {
+        "x": 280,
+        "y": 70
+      },
+      "data": {
+        "label": "Channel Formula",
+        "params": {
+          "expression": "255 * ((H > 12) & (H < 40) & (S > 90))",
+          "normalize": false,
+          "colormap": 0,
+          "color_index": 0,
+          "node_note": "Finds the wooden counting frame by its colour: yellow-ochre hue (H 12-40 on the OpenCV 0-180 scale) and strong saturation (S > 90). Pearls, water and calcite are grey-white (low S) and drop out. If the lamp changes the colour of the wood, adjust H and S here."
+        }
+      }
+    },
+    {
+      "id": "wood_mask",
+      "type": "plugin_image_to_mask",
+      "position": {
+        "x": 280,
+        "y": 340
+      },
+      "data": {
+        "label": "Image to Mask",
+        "params": {
+          "color_index": 0
+        }
+      }
+    },
+    {
+      "id": "wood_close",
+      "type": "feat_morphology_adv",
+      "position": {
+        "x": 280,
+        "y": 610
+      },
+      "data": {
+        "label": "Morphology (Advanced)",
+        "params": {
+          "operation": 1,
+          "shape": 2,
+          "size": 25,
+          "iterations": 1,
+          "color_index": 0,
+          "node_note": "Bridges the white glints on the wet wood, which would otherwise cut the frame open."
+        }
+      }
+    },
+    {
+      "id": "wood",
+      "type": "mask_keep_largest",
+      "position": {
+        "x": 530,
+        "y": 70
+      },
+      "data": {
+        "label": "Keep Largest Blobs",
+        "params": {
+          "count": 1,
+          "connectivity": 0,
+          "color_index": 0,
+          "node_note": "The largest yellow object is the frame; small yellowish specks elsewhere are dropped."
+        }
+      }
+    },
+    {
+      "id": "wood_filled",
+      "type": "fill_holes",
+      "position": {
+        "x": 530,
+        "y": 340
+      },
+      "data": {
+        "label": "Fill Holes",
+        "params": {
+          "method": 0,
+          "color_index": 0,
+          "node_note": "Fills everything the frame encloses."
+        }
+      }
+    },
+    {
+      "id": "enclosed",
+      "type": "mask_operations",
+      "position": {
+        "x": 530,
+        "y": 610
+      },
+      "data": {
+        "label": "Mask Operations",
+        "params": {
+          "operation": 1,
+          "color_index": 0,
+          "node_note": "Filled frame − frame = what lies inside the wood (plus small gaps between bars)."
+        }
+      }
+    },
+    {
+      "id": "inside",
+      "type": "mask_keep_largest",
+      "position": {
+        "x": 780,
+        "y": 70
+      },
+      "data": {
+        "label": "Keep Largest Blobs",
+        "params": {
+          "count": 1,
+          "connectivity": 0,
+          "color_index": 0,
+          "node_note": "The largest enclosed area is the inside of the counting frame."
+        }
+      }
+    },
+    {
+      "id": "straight",
+      "type": "feat_morphology_adv",
+      "position": {
+        "x": 780,
+        "y": 340
+      },
+      "data": {
+        "label": "Morphology (Advanced)",
+        "params": {
+          "operation": 0,
+          "shape": 0,
+          "size": 61,
+          "iterations": 1,
+          "color_index": 0,
+          "node_note": "Straightens the edges: cuts the notches (< 61 px wide) that bite into the inner face of the bars, where the wood is shaded and loses its colour. A square kernel keeps the corners."
+        }
+      }
+    },
+    {
+      "id": "roi",
+      "type": "feat_morphology_adv",
+      "position": {
+        "x": 780,
+        "y": 610
+      },
+      "data": {
+        "label": "Morphology (Advanced)",
+        "params": {
+          "operation": 6,
+          "shape": 2,
+          "size": 11,
+          "iterations": 1,
+          "color_index": 0,
+          "node_note": "COUNTING-FRAME MASK, found automatically on every photo. Shrunk by 5 px: pearls half hidden under the inner edge of the bars (seen in perspective) are left out."
+        }
+      }
+    },
+    {
+      "id": "calib",
+      "type": "sci_interactive_calibration",
+      "position": {
+        "x": 30,
+        "y": 610
+      },
+      "data": {
+        "label": "Visual Calibration",
+        "params": {
+          "points": "[{\"x\": 0.781, \"y\": 0.2153}, {\"x\": 0.818, \"y\": 0.63766}]",
+          "real_len": 150.0,
+          "unit": "mm",
+          "color_index": 0,
+          "node_note": "Line drawn over 3 intervals of the red marks on the right bar of the frame (5 cm apart: 150 mm). The bar stands above the water, the pearls lie lower: for an exact scale, put a ruler on the floor of the pool."
+        }
+      }
+    },
+    {
+      "id": "gray",
+      "type": "filter_gray",
+      "position": {
+        "x": 1150,
+        "y": 70
+      },
+      "data": {
+        "label": "Grayscale",
+        "params": {
+          "color_index": 1
+        }
+      }
+    },
+    {
+      "id": "blur",
+      "type": "filter_blur",
+      "position": {
+        "x": 1150,
+        "y": 340
+      },
+      "data": {
+        "label": "Blur",
+        "params": {
+          "method": 0,
+          "size": 5,
+          "sigma": 2.0,
+          "color_index": 1,
+          "node_note": "Smooths the surface texture of the pearls: Hough and the threshold only see the outlines."
+        }
+      }
+    },
+    {
+      "id": "adapt",
+      "type": "cv_adaptive_threshold",
+      "position": {
+        "x": 1400,
+        "y": 70
+      },
+      "data": {
+        "label": "Adaptive Threshold",
+        "params": {
+          "block_size": 51,
+          "c": 3,
+          "adaptive_method": 1,
+          "invert": true,
+          "color_index": 1,
+          "node_note": "Local threshold (51 px window ≈ one large pearl): a pixel is pearl if brighter than its neighbourhood − 3. The dark gaps between touching pearls stay black, even where the lighting is uneven (where a global Otsu merges the pearls of the darker centre)."
+        }
+      }
+    },
+    {
+      "id": "in_frame",
+      "type": "mask_operations",
+      "position": {
+        "x": 1400,
+        "y": 340
+      },
+      "data": {
+        "label": "Mask Operations",
+        "params": {
+          "operation": 2,
+          "color_index": 1,
+          "node_note": "Keep the counting frame only."
+        }
+      }
+    },
+    {
+      "id": "fill",
+      "type": "fill_holes",
+      "position": {
+        "x": 1650,
+        "y": 70
+      },
+      "data": {
+        "label": "Fill Holes",
+        "params": {
+          "method": 2,
+          "max_hole_px": 400,
+          "color_index": 1,
+          "node_note": "Fills the small dark specks of the pearl surface (holes < 400 px²)."
+        }
+      }
+    },
+    {
+      "id": "open",
+      "type": "feat_morphology_adv",
+      "position": {
+        "x": 1650,
+        "y": 340
+      },
+      "data": {
+        "label": "Morphology (Advanced)",
+        "params": {
+          "operation": 0,
+          "shape": 2,
+          "size": 7,
+          "iterations": 2,
+          "color_index": 1,
+          "node_note": "Cuts the thin bridges where two pearls touch."
+        }
+      }
+    },
+    {
+      "id": "pearl_mask",
+      "type": "filter_blob_filter",
+      "position": {
+        "x": 1650,
+        "y": 610
+      },
+      "data": {
+        "label": "Blob Filter",
+        "params": {
+          "min_area": 120,
+          "max_area": 0,
+          "circ_min": 0.2,
+          "circ_max": 0.0,
+          "elong_min": 1.0,
+          "elong_max": 0.0,
+          "threshold": 127,
+          "connectivity": 8,
+          "color_index": 1,
+          "node_note": "Drops specks (< 120 px²) and the jagged gap fragments between pearls (circularity < 0.2; two pearls still joined stay, Watershed splits them). PEARL MASK."
+        }
+      }
+    },
+    {
+      "id": "hough_s",
+      "type": "feat_hough_circles",
+      "position": {
+        "x": 2020,
+        "y": 70
+      },
+      "data": {
+        "label": "Hough Circles",
+        "params": {
+          "dp": 1.2,
+          "param1": 60.0,
+          "param2": 14.0,
+          "viz_color": "#00FF00",
+          "thickness": 1,
+          "min_dist": 8.0,
+          "min_r": 8,
+          "max_r": 20,
+          "color_index": 2,
+          "node_note": "Small pearls, r 8-20 px. Hough is deliberately LOOSE (Threshold 14): it must propose a circle on every pearl. Circle Verify throws away the bad ones."
+        }
+      }
+    },
+    {
+      "id": "hough_m",
+      "type": "feat_hough_circles",
+      "position": {
+        "x": 2020,
+        "y": 340
+      },
+      "data": {
+        "label": "Hough Circles",
+        "params": {
+          "dp": 1.2,
+          "param1": 60.0,
+          "param2": 14.0,
+          "viz_color": "#00FF00",
+          "thickness": 1,
+          "min_dist": 18.0,
+          "min_r": 18,
+          "max_r": 35,
+          "color_index": 2,
+          "node_note": "Medium pearls, r 18-35 px. One band per size class: a single wide band lets big circles swallow small pearls."
+        }
+      }
+    },
+    {
+      "id": "hough_l",
+      "type": "feat_hough_circles",
+      "position": {
+        "x": 2270,
+        "y": 340
+      },
+      "data": {
+        "label": "Hough Circles",
+        "params": {
+          "dp": 1.2,
+          "param1": 60.0,
+          "param2": 14.0,
+          "viz_color": "#00FF00",
+          "thickness": 1,
+          "min_dist": 32.0,
+          "min_r": 32,
+          "max_r": 55,
+          "color_index": 2,
+          "node_note": "Large pearls, r 32-55 px. Raise Max Radius if bigger pearls appear on other photos."
+        }
+      }
+    },
+    {
+      "id": "verify",
+      "type": "feat_circle_verify",
+      "position": {
+        "x": 2270,
+        "y": 70
+      },
+      "data": {
+        "label": "Circle Verify",
+        "params": {
+          "polarity": 0,
+          "min_contrast": 2.0,
+          "min_coverage": 0.35,
+          "rim_tolerance": 0.22,
+          "spacing": 0.8,
+          "high_score": 1.2,
+          "label_scale": 0.55,
+          "thickness": 2,
+          "color_index": 2,
+          "node_note": "Keeps a candidate only if a dark gap surrounds a bright interior, and only one circle per pearl (best score first). Centre must lie on the pearl mask. Labels are the inner 55 % of each circle: seeds for Watershed. Red = high confidence, orange = weaker."
+        }
+      }
+    },
+    {
+      "id": "covered",
+      "type": "feat_morphology_adv",
+      "position": {
+        "x": 2640,
+        "y": 70
+      },
+      "data": {
+        "label": "Morphology (Advanced)",
+        "params": {
+          "operation": 5,
+          "shape": 2,
+          "size": 21,
+          "iterations": 1,
+          "color_index": 3,
+          "node_note": "Verified circles widened by 10 px: the area Hough already explains."
+        }
+      }
+    },
+    {
+      "id": "missed",
+      "type": "mask_operations",
+      "position": {
+        "x": 2640,
+        "y": 340
+      },
+      "data": {
+        "label": "Mask Operations",
+        "params": {
+          "operation": 1,
+          "color_index": 3,
+          "node_note": "Pearl mask − verified circles: what is left are the pearls Hough missed (plus thin crescents)."
+        }
+      }
+    },
+    {
+      "id": "missed_open",
+      "type": "feat_morphology_adv",
+      "position": {
+        "x": 2890,
+        "y": 610
+      },
+      "data": {
+        "label": "Morphology (Advanced)",
+        "params": {
+          "operation": 0,
+          "shape": 2,
+          "size": 9,
+          "iterations": 1,
+          "color_index": 3,
+          "node_note": "Removes the crescents left around verified circles."
+        }
+      }
+    },
+    {
+      "id": "missed_pearls",
+      "type": "filter_blob_filter",
+      "position": {
+        "x": 3140,
+        "y": 610
+      },
+      "data": {
+        "label": "Blob Filter",
+        "params": {
+          "min_area": 250,
+          "max_area": 0,
+          "circ_min": 0.65,
+          "circ_max": 0.0,
+          "elong_min": 1.0,
+          "elong_max": 0.0,
+          "threshold": 127,
+          "connectivity": 8,
+          "color_index": 3,
+          "node_note": "Keeps only round leftovers (circularity ≥ 0.65, ≥ 250 px²): whole pearls Hough missed."
+        }
+      }
+    },
+    {
+      "id": "missed_cores",
+      "type": "feat_morphology_adv",
+      "position": {
+        "x": 3390,
+        "y": 610
+      },
+      "data": {
+        "label": "Morphology (Advanced)",
+        "params": {
+          "operation": 6,
+          "shape": 2,
+          "size": 7,
+          "iterations": 1,
+          "color_index": 3,
+          "node_note": "Their cores, so that Watershed draws their outline as for the others."
+        }
+      }
+    },
+    {
+      "id": "seeds_mask",
+      "type": "mask_operations",
+      "position": {
+        "x": 2890,
+        "y": 70
+      },
+      "data": {
+        "label": "Mask Operations",
+        "params": {
+          "operation": 0,
+          "color_index": 3,
+          "node_note": "Hough seeds (inner 55 % of each verified circle; they never touch, Circle Verify keeps circles 0.8 × (r1 + r2) apart) + cores of the missed pearls."
+        }
+      }
+    },
+    {
+      "id": "seeds",
+      "type": "feat_connected_components",
+      "position": {
+        "x": 2890,
+        "y": 340
+      },
+      "data": {
+        "label": "Connected Components (Markers)",
+        "params": {
+          "color_index": 3,
+          "node_note": "One label per seed: Hough cores + missed pearls."
+        }
+      }
+    },
+    {
+      "id": "relief",
+      "type": "plugin_mask_to_image",
+      "position": {
+        "x": 3390,
+        "y": 340
+      },
+      "data": {
+        "label": "Mask to Image",
+        "params": {
+          "color_index": 3,
+          "node_note": "Watershed floods the pearl mask itself (flat inside, a cliff at the edge): it only splits pearls that touch, and never eats their rim. Flooding the photo instead let the background take the darker rim of each sphere (a quarter of the pearl area lost)."
+        }
+      }
+    },
+    {
+      "id": "ws",
+      "type": "feat_watershed",
+      "position": {
+        "x": 3140,
+        "y": 70
+      },
+      "data": {
+        "label": "Watershed",
+        "params": {
+          "visualization": 1,
+          "rescue_unseeded": 1,
+          "rescue_min_area": 150,
+          "boundary_color": "#FF0000",
+          "boundary_thickness": 2,
+          "region_alpha": 0.35,
+          "color_index": 3,
+          "node_note": "Splits the pearl mask between the seeds; outside the mask is background. Rescue gives a seed to any isolated pearl still without one."
+        }
+      }
+    },
+    {
+      "id": "clean",
+      "type": "feat_marker_filter",
+      "position": {
+        "x": 3140,
+        "y": 340
+      },
+      "data": {
+        "label": "Marker Filter",
+        "params": {
+          "min_area": 150,
+          "max_area": 12000,
+          "area_unit": 0,
+          "remap_ids": 1,
+          "color_index": 3,
+          "node_note": "Drops the background basin, patches of sand (> 12000 px², i.e. wider than the largest pearl, r ≈ 55 px) and slivers (< 150 px²)."
+        }
+      }
+    },
+    {
+      "id": "props",
+      "type": "sci_region_props",
+      "position": {
+        "x": 3390,
+        "y": 70
+      },
+      "data": {
+        "label": "Region Properties",
+        "params": {
+          "intensity": true,
+          "show_ids": false,
+          "show_ellipse": false,
+          "color_index": 3,
+          "node_note": "Per pearl, in pixels: equivalent diameter, Feret max/min, circularity 4πA/P², roundness, aspect ratio, solidity, grey level. Converted to mm in Step 5."
+        }
+      }
+    },
+    {
+      "id": "stats",
+      "type": "logic_python",
+      "position": {
+        "x": 3760,
+        "y": 70
+      },
+      "data": {
+        "label": "Python Node",
+        "params": {
+          "code": "# a = Region Properties (px), b = px/mm (Visual Calibration), c = counting-frame mask\nregions = [r for r in (a or []) if isinstance(r, dict)]\nk = float(b) if b else 1.0\nunit = 'mm' if b else 'px'\nroi_mm2 = float(np.count_nonzero(c)) / k ** 2 if c is not None else 0.0\n\nLEN = ('perimeter', 'equivalent_diameter', 'feret_max', 'feret_min')\nout_regions = []\nfor r in regions:\n    q = dict(r)\n    for key in LEN:\n        q[key] = round(float(r[key]) / k, 3)\n    q['area'] = round(float(r['area']) / k ** 2, 3)\n    q['length_unit'], q['area_unit'] = unit, unit + '²'\n    fmax, fmin = float(r['feret_max']), float(r['feret_min'])\n    q['sphericity'] = round(fmin / fmax, 4) if fmax > 0 else 0.0   # width / length\n    # Volume of a prolate ellipsoid L x W x W, calcite 2.71 g/cm3\n    q['volume_mm3'] = round(np.pi / 6 * q['feret_max'] * q['feret_min'] ** 2, 2)\n    out_regions.append(q)\n\nout_stats = {}\nn = len(out_regions)\nif n:\n    d = np.array([q['equivalent_diameter'] for q in out_regions])\n    circ = np.array([q['circularity'] for q in out_regions])\n    rnd = np.array([q['roundness'] for q in out_regions])\n    sph = np.array([q['sphericity'] for q in out_regions])\n    sol = np.array([q['solidity'] for q in out_regions])\n    ar = np.array([q['aspect_ratio'] for q in out_regions])\n    vol = np.array([q['volume_mm3'] for q in out_regions])\n    area = np.array([q['area'] for q in out_regions])\n    p = lambda v, x: float(np.percentile(v, x))\n    # Folk & Ward (1957) graphic measures in phi = -log2(D mm); the phi percentile x is\n    # read at the (100 - x) diameter percentile. Count-weighted, not mass-weighted.\n    phi = lambda x: -np.log2(p(d, 100 - x)) if unit == 'mm' else 0.0\n    f5, f16, f50, f84, f95 = (phi(x) for x in (5, 16, 50, 84, 95))\n    sorting = (f84 - f16) / 4 + (f95 - f5) / 6.6\n    skew = ((f16 + f84 - 2 * f50) / (2 * (f84 - f16) or 1)\n            + (f5 + f95 - 2 * f50) / (2 * (f95 - f5) or 1))\n    rank = lambda v: np.argsort(np.argsort(v)).astype(float)\n    rho = float(np.corrcoef(rank(d), rank(circ))[0, 1]) if n > 2 else 0.0\n    U = ' (' + unit + ')'\n    out_stats = {\n        'Pearl count': n,\n        'Frame area (dm²)': round(roi_mm2 / 1e4, 3),\n        'Density (pearls/dm²)': round(n / (roi_mm2 / 1e4), 1) if roi_mm2 else 0.0,\n        'Surface cover (%)': round(100 * area.sum() / roi_mm2, 1) if roi_mm2 else 0.0,\n        'Mean diameter' + U: round(float(d.mean()), 2),\n        'SD diameter' + U: round(float(d.std(ddof=1)), 2) if n > 1 else 0.0,\n        'CV diameter (%)': round(100 * float(d.std(ddof=1) / d.mean()), 1) if n > 1 else 0.0,\n        'D10' + U: round(p(d, 10), 2),\n        'D50 (median)' + U: round(p(d, 50), 2),\n        'D90' + U: round(p(d, 90), 2),\n        'Min diameter' + U: round(float(d.min()), 2),\n        'Max diameter' + U: round(float(d.max()), 2),\n        'Uniformity D60/D10': round(p(d, 60) / p(d, 10), 3),\n        'Sorting σφ (Folk & Ward)': round(sorting, 3),\n        'Skewness Skφ (Folk & Ward)': round(skew, 3),\n        'Mean circularity': round(float(circ.mean()), 4),\n        'Median circularity': round(float(np.median(circ)), 4),\n        'SD circularity': round(float(circ.std(ddof=1)), 4) if n > 1 else 0.0,\n        'Pearls circularity ≥ 0.85 (%)': round(100 * float((circ >= 0.85).mean()), 1),\n        'Mean roundness': round(float(rnd.mean()), 4),\n        'Mean sphericity (W/L)': round(float(sph.mean()), 4),\n        'Mean aspect ratio': round(float(ar.mean()), 4),\n        'Mean solidity': round(float(sol.mean()), 4),\n        'Spearman ρ diameter-circularity': round(rho, 3),\n        'Total volume (cm³)': round(float(vol.sum()) / 1000, 2),\n        'Calcite mass (g)': round(float(vol.sum()) / 1000 * 2.71, 1),\n    }\n",
+          "color_index": 4,
+          "node_note": "Population statistics in mm: count, density, surface cover, D10/D50/D90, Folk & Ward sorting and skewness (count-weighted), circularity, roundness, sphericity (Feret width / length), solidity, Spearman ρ diameter vs circularity, volume and calcite mass (ellipsoid, 2.71 g/cm³; visible part only, an estimate)."
+        },
+        "outPorts": [
+          {
+            "id": "list__out_regions",
+            "color": "list",
+            "label": "regions (mm)"
+          },
+          {
+            "id": "dict__out_stats",
+            "color": "dict",
+            "label": "stats"
+          }
+        ],
+        "ports": [
+          {
+            "id": "any__b",
+            "color": "any",
+            "label": "b"
+          },
+          {
+            "id": "any__c",
+            "color": "any",
+            "label": "c"
+          }
+        ]
+      }
+    },
+    {
+      "id": "agg",
+      "type": "feat_list_aggregator",
+      "position": {
+        "x": 3760,
+        "y": 340
+      },
+      "data": {
+        "label": "List Aggregator",
+        "params": {
+          "key": "equivalent_diameter",
+          "prefix": "Sphere",
+          "unit": "mm",
+          "is_area": false,
+          "color_index": 4,
+          "node_note": "Equivalent diameter of the pearls, converted with the calibration."
+        }
+      }
+    },
+    {
+      "id": "kmeans",
+      "type": "sci_kmeans_list",
+      "position": {
+        "x": 4010,
+        "y": 70
+      },
+      "data": {
+        "label": "K-Means Classifier",
+        "params": {
+          "k": 3,
+          "key": "equivalent_diameter",
+          "color_index": 4,
+          "node_note": "Three size classes from the diameters in mm: 0 = small, 1 = medium, 2 = large. Centres in mm in the report."
+        }
+      }
+    },
+    {
+      "id": "cluster_map",
+      "type": "sci_cluster_heatmap",
+      "position": {
+        "x": 4010,
+        "y": 340
+      },
+      "data": {
+        "label": "Cluster Heatmap",
+        "params": {
+          "feature": "cluster_id",
+          "colormap": 5,
+          "alpha": 0.85,
+          "bg_alpha": 0.45,
+          "show_values": true,
+          "colorbar": true,
+          "color_index": 4,
+          "node_note": "CLUSTER MAP: each pearl coloured by its size class (cyan = small, violet = medium, magenta = large)."
+        }
+      }
+    },
+    {
+      "id": "circ_map",
+      "type": "sci_cluster_heatmap",
+      "position": {
+        "x": 4010,
+        "y": 610
+      },
+      "data": {
+        "label": "Cluster Heatmap",
+        "params": {
+          "feature": "circularity",
+          "colormap": 0,
+          "alpha": 0.85,
+          "bg_alpha": 0.45,
+          "show_values": false,
+          "colorbar": true,
+          "color_index": 4,
+          "node_note": "Each pearl coloured by its circularity: shows where the irregular pearls lie."
+        }
+      }
+    },
+    {
+      "id": "hist",
+      "type": "geo_grain_histogram",
+      "position": {
+        "x": 4260,
+        "y": 70
+      },
+      "data": {
+        "label": "Grain Histogram",
+        "params": {
+          "bins": 25,
+          "metric": 0,
+          "color_index": 4,
+          "node_note": "Diameter distribution (mm) with cumulative curve and D10 / D50 / D90."
+        }
+      }
+    },
+    {
+      "id": "merge",
+      "type": "util_dict_merge",
+      "position": {
+        "x": 4260,
+        "y": 340
+      },
+      "data": {
+        "label": "Merge Dicts",
+        "params": {
+          "color_index": 4
+        },
+        "ports": [
+          {
+            "id": "dict__0_stats",
+            "color": "dict",
+            "label": "0_stats"
+          },
+          {
+            "id": "dict__1_diameter",
+            "color": "dict",
+            "label": "1_diameter"
+          },
+          {
+            "id": "dict__2_classes",
+            "color": "dict",
+            "label": "2_classes"
+          }
+        ]
+      }
+    },
+    {
+      "id": "report",
+      "type": "sci_analysis_report",
+      "position": {
+        "x": 4510,
+        "y": 70
+      },
+      "data": {
+        "label": "Analysis Report",
+        "params": {
+          "title": "Sphere Final Report",
+          "color_index": 4
+        }
+      }
+    },
+    {
+      "id": "csv",
+      "type": "util_csv_export",
+      "position": {
+        "x": 4510,
+        "y": 340
+      },
+      "data": {
+        "label": "CSV Export",
+        "params": {
+          "filename": "cave_pearls",
+          "path": "exports",
+          "auto_timestamp": true,
+          "color_index": 4,
+          "node_note": "Click Snapshot: one row per photo with every statistic of the report."
+        },
+        "ports": [
+          {
+            "id": "dict__report",
+            "color": "dict",
+            "label": "report"
+          }
+        ]
+      }
+    },
+    {
+      "id": "display",
+      "type": "output_display",
+      "position": {
+        "x": 4260,
+        "y": 610
+      },
+      "data": {
+        "label": "Display",
+        "params": {
+          "color_index": 4
+        },
+        "ports": [
+          {
+            "id": "image__hough",
+            "color": "image",
+            "label": "hough"
+          },
+          {
+            "id": "image__clusters",
+            "color": "image",
+            "label": "clusters"
+          }
+        ]
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "src",
+      "target": "work",
+      "sourceHandle": "image__main",
+      "targetHandle": "image__image"
+    },
+    {
+      "id": "e2",
+      "source": "work",
+      "target": "wood_px",
+      "sourceHandle": "image__main",
+      "targetHandle": "image__image"
+    },
+    {
+      "id": "e3",
+      "source": "wood_px",
+      "target": "wood_mask",
+      "sourceHandle": "image__visualized",
+      "targetHandle": "image__image"
+    },
+    {
+      "id": "e4",
+      "source": "wood_mask",
+      "target": "wood_close",
+      "sourceHandle": "mask__mask",
+      "targetHandle": "any__mask"
+    },
+    {
+      "id": "e5",
+      "source": "wood_close",
+      "target": "wood",
+      "sourceHandle": "mask__mask",
+      "targetHandle": "mask__mask"
+    },
+    {
+      "id": "e6",
+      "source": "wood",
+      "target": "wood_filled",
+      "sourceHandle": "mask__mask",
+      "targetHandle": "mask__mask"
+    },
+    {
+      "id": "e7",
+      "source": "wood_filled",
+      "target": "enclosed",
+      "sourceHandle": "mask__main",
+      "targetHandle": "mask__mask_a"
+    },
+    {
+      "id": "e8",
+      "source": "wood",
+      "target": "enclosed",
+      "sourceHandle": "mask__mask",
+      "targetHandle": "mask__mask_b"
+    },
+    {
+      "id": "e9",
+      "source": "enclosed",
+      "target": "inside",
+      "sourceHandle": "mask__mask",
+      "targetHandle": "mask__mask"
+    },
+    {
+      "id": "e10",
+      "source": "inside",
+      "target": "straight",
+      "sourceHandle": "mask__mask",
+      "targetHandle": "any__mask"
+    },
+    {
+      "id": "e11",
+      "source": "straight",
+      "target": "roi",
+      "sourceHandle": "mask__mask",
+      "targetHandle": "any__mask"
+    },
+    {
+      "id": "e12",
+      "source": "work",
+      "target": "calib",
+      "sourceHandle": "image__main",
+      "targetHandle": "image__image"
+    },
+    {
+      "id": "e13",
+      "source": "work",
+      "target": "gray",
+      "sourceHandle": "image__main",
+      "targetHandle": "image__image"
+    },
+    {
+      "id": "e14",
+      "source": "gray",
+      "target": "blur",
+      "sourceHandle": "image__main",
+      "targetHandle": "image__main"
+    },
+    {
+      "id": "e15",
+      "source": "blur",
+      "target": "adapt",
+      "sourceHandle": "image__main",
+      "targetHandle": "image__image"
+    },
+    {
+      "id": "e16",
+      "source": "adapt",
+      "target": "in_frame",
+      "sourceHandle": "mask__main",
+      "targetHandle": "mask__mask_a"
+    },
+    {
+      "id": "e17",
+      "source": "roi",
+      "target": "in_frame",
+      "sourceHandle": "mask__mask",
+      "targetHandle": "mask__mask_b"
+    },
+    {
+      "id": "e18",
+      "source": "in_frame",
+      "target": "fill",
+      "sourceHandle": "mask__mask",
+      "targetHandle": "mask__mask"
+    },
+    {
+      "id": "e19",
+      "source": "fill",
+      "target": "open",
+      "sourceHandle": "mask__main",
+      "targetHandle": "any__mask"
+    },
+    {
+      "id": "e20",
+      "source": "open",
+      "target": "pearl_mask",
+      "sourceHandle": "mask__mask",
+      "targetHandle": "mask__mask"
+    },
+    {
+      "id": "e21",
+      "source": "blur",
+      "target": "hough_s",
+      "sourceHandle": "image__main",
+      "targetHandle": "image__image"
+    },
+    {
+      "id": "e22",
+      "source": "roi",
+      "target": "hough_s",
+      "sourceHandle": "mask__mask",
+      "targetHandle": "mask__mask"
+    },
+    {
+      "id": "e23",
+      "source": "blur",
+      "target": "hough_m",
+      "sourceHandle": "image__main",
+      "targetHandle": "image__image"
+    },
+    {
+      "id": "e24",
+      "source": "roi",
+      "target": "hough_m",
+      "sourceHandle": "mask__mask",
+      "targetHandle": "mask__mask"
+    },
+    {
+      "id": "e25",
+      "source": "blur",
+      "target": "hough_l",
+      "sourceHandle": "image__main",
+      "targetHandle": "image__image"
+    },
+    {
+      "id": "e26",
+      "source": "roi",
+      "target": "hough_l",
+      "sourceHandle": "mask__mask",
+      "targetHandle": "mask__mask"
+    },
+    {
+      "id": "e27",
+      "source": "work",
+      "target": "verify",
+      "sourceHandle": "image__main",
+      "targetHandle": "image__image"
+    },
+    {
+      "id": "e28",
+      "source": "hough_s",
+      "target": "verify",
+      "sourceHandle": "list__circles_list",
+      "targetHandle": "list__circles"
+    },
+    {
+      "id": "e29",
+      "source": "hough_m",
+      "target": "verify",
+      "sourceHandle": "list__circles_list",
+      "targetHandle": "list__circles_2"
+    },
+    {
+      "id": "e30",
+      "source": "hough_l",
+      "target": "verify",
+      "sourceHandle": "list__circles_list",
+      "targetHandle": "list__circles_3"
+    },
+    {
+      "id": "e31",
+      "source": "pearl_mask",
+      "target": "verify",
+      "sourceHandle": "mask__mask",
+      "targetHandle": "mask__mask"
+    },
+    {
+      "id": "e32",
+      "source": "verify",
+      "target": "covered",
+      "sourceHandle": "mask__mask",
+      "targetHandle": "any__mask"
+    },
+    {
+      "id": "e33",
+      "source": "pearl_mask",
+      "target": "missed",
+      "sourceHandle": "mask__mask",
+      "targetHandle": "mask__mask_a"
+    },
+    {
+      "id": "e34",
+      "source": "covered",
+      "target": "missed",
+      "sourceHandle": "mask__mask",
+      "targetHandle": "mask__mask_b"
+    },
+    {
+      "id": "e35",
+      "source": "missed",
+      "target": "missed_open",
+      "sourceHandle": "mask__mask",
+      "targetHandle": "any__mask"
+    },
+    {
+      "id": "e36",
+      "source": "missed_open",
+      "target": "missed_pearls",
+      "sourceHandle": "mask__mask",
+      "targetHandle": "mask__mask"
+    },
+    {
+      "id": "e37",
+      "source": "missed_pearls",
+      "target": "missed_cores",
+      "sourceHandle": "mask__mask",
+      "targetHandle": "any__mask"
+    },
+    {
+      "id": "e38",
+      "source": "verify",
+      "target": "seeds_mask",
+      "sourceHandle": "markers__labels_map",
+      "targetHandle": "mask__mask_a"
+    },
+    {
+      "id": "e39",
+      "source": "missed_cores",
+      "target": "seeds_mask",
+      "sourceHandle": "mask__mask",
+      "targetHandle": "mask__mask_b"
+    },
+    {
+      "id": "e40",
+      "source": "seeds_mask",
+      "target": "seeds",
+      "sourceHandle": "mask__mask",
+      "targetHandle": "any__mask"
+    },
+    {
+      "id": "e41",
+      "source": "pearl_mask",
+      "target": "relief",
+      "sourceHandle": "mask__mask",
+      "targetHandle": "mask__mask"
+    },
+    {
+      "id": "e42",
+      "source": "relief",
+      "target": "ws",
+      "sourceHandle": "image__main",
+      "targetHandle": "image__image"
+    },
+    {
+      "id": "e43",
+      "source": "seeds",
+      "target": "ws",
+      "sourceHandle": "markers__markers",
+      "targetHandle": "markers__markers"
+    },
+    {
+      "id": "e44",
+      "source": "pearl_mask",
+      "target": "ws",
+      "sourceHandle": "mask__mask",
+      "targetHandle": "mask__mask"
+    },
+    {
+      "id": "e45",
+      "source": "ws",
+      "target": "clean",
+      "sourceHandle": "markers__markers_out",
+      "targetHandle": "markers__markers"
+    },
+    {
+      "id": "e46",
+      "source": "work",
+      "target": "clean",
+      "sourceHandle": "image__main",
+      "targetHandle": "image__image"
+    },
+    {
+      "id": "e47",
+      "source": "clean",
+      "target": "props",
+      "sourceHandle": "markers__markers_out",
+      "targetHandle": "markers__labels_map"
+    },
+    {
+      "id": "e48",
+      "source": "gray",
+      "target": "props",
+      "sourceHandle": "image__main",
+      "targetHandle": "image__image"
+    },
+    {
+      "id": "e49",
+      "source": "props",
+      "target": "stats",
+      "sourceHandle": "regions__regions",
+      "targetHandle": "any__a"
+    },
+    {
+      "id": "e50",
+      "source": "calib",
+      "target": "stats",
+      "sourceHandle": "scalar__factor",
+      "targetHandle": "any__b"
+    },
+    {
+      "id": "e51",
+      "source": "roi",
+      "target": "stats",
+      "sourceHandle": "mask__mask",
+      "targetHandle": "any__c"
+    },
+    {
+      "id": "e52",
+      "source": "props",
+      "target": "agg",
+      "sourceHandle": "regions__regions",
+      "targetHandle": "list__items"
+    },
+    {
+      "id": "e53",
+      "source": "calib",
+      "target": "agg",
+      "sourceHandle": "scalar__factor",
+      "targetHandle": "scalar__px_per_unit"
+    },
+    {
+      "id": "e54",
+      "source": "stats",
+      "target": "kmeans",
+      "sourceHandle": "list__out_regions",
+      "targetHandle": "list__items"
+    },
+    {
+      "id": "e55",
+      "source": "clean",
+      "target": "cluster_map",
+      "sourceHandle": "markers__markers_out",
+      "targetHandle": "any__labels_map"
+    },
+    {
+      "id": "e56",
+      "source": "kmeans",
+      "target": "cluster_map",
+      "sourceHandle": "list__items",
+      "targetHandle": "list__regions"
+    },
+    {
+      "id": "e57",
+      "source": "work",
+      "target": "cluster_map",
+      "sourceHandle": "image__main",
+      "targetHandle": "image__image"
+    },
+    {
+      "id": "e58",
+      "source": "clean",
+      "target": "circ_map",
+      "sourceHandle": "markers__markers_out",
+      "targetHandle": "any__labels_map"
+    },
+    {
+      "id": "e59",
+      "source": "stats",
+      "target": "circ_map",
+      "sourceHandle": "list__out_regions",
+      "targetHandle": "list__regions"
+    },
+    {
+      "id": "e60",
+      "source": "work",
+      "target": "circ_map",
+      "sourceHandle": "image__main",
+      "targetHandle": "image__image"
+    },
+    {
+      "id": "e61",
+      "source": "stats",
+      "target": "hist",
+      "sourceHandle": "list__out_regions",
+      "targetHandle": "list__regions"
+    },
+    {
+      "id": "e62",
+      "source": "stats",
+      "target": "merge",
+      "sourceHandle": "dict__out_stats",
+      "targetHandle": "dict__0_stats"
+    },
+    {
+      "id": "e63",
+      "source": "agg",
+      "target": "merge",
+      "sourceHandle": "dict__stats",
+      "targetHandle": "dict__1_diameter"
+    },
+    {
+      "id": "e64",
+      "source": "kmeans",
+      "target": "merge",
+      "sourceHandle": "dict__stats",
+      "targetHandle": "dict__2_classes"
+    },
+    {
+      "id": "e65",
+      "source": "merge",
+      "target": "report",
+      "sourceHandle": "dict__main",
+      "targetHandle": "dict__data"
+    },
+    {
+      "id": "e66",
+      "source": "merge",
+      "target": "csv",
+      "sourceHandle": "dict__main",
+      "targetHandle": "dict__report"
+    },
+    {
+      "id": "e67",
+      "source": "props",
+      "target": "display",
+      "sourceHandle": "image__main",
+      "targetHandle": "image__main"
+    },
+    {
+      "id": "e68",
+      "source": "verify",
+      "target": "display",
+      "sourceHandle": "image__main",
+      "targetHandle": "image__hough"
+    },
+    {
+      "id": "e69",
+      "source": "cluster_map",
+      "target": "display",
+      "sourceHandle": "image__main",
+      "targetHandle": "image__clusters"
+    }
+  ],
+  "ui": {
+    "previewSize": {
+      "w": 1200,
+      "h": 400
+    },
+    "previewPos": {
+      "x": 60,
+      "y": -40
+    },
+    "visualizedNodeId": "display"
+  }
+}
