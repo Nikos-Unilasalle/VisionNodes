@@ -712,7 +712,7 @@ const BookTeaserSection = ({ onLearn }: { onLearn: () => void }) => (
           <p className="text-[16px] text-[var(--text-dim)] leading-relaxed mb-8">
             <strong className="text-[var(--text-main)]">Le monde vu par les nombres</strong> — a free
             formulary of Computer Vision that builds the intuition behind every formula, illustrated with
-            VisionNodes pipelines. Available in French and English.
+            VisionNodes pipelines. Available in French (English edition currently being updated).
           </p>
           <button onClick={onLearn} className="btn-primary text-[15px]">
             <Book size={16} /> Explore the book <ArrowRight size={15} />

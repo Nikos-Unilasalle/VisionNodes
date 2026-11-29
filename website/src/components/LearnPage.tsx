@@ -5,14 +5,15 @@ import { Download, BookOpen, X, ChevronLeft, ChevronRight, GraduationCap, Sparkl
 const BASE = import.meta.env.BASE_URL;
 
 // ─── Config ────────────────────────────────────────────────────────────────
-// The book PDFs (~75 MB each) are too large for the gh-pages site, so they live
+// The book PDFs (~221 MB) are too large for the gh-pages site, so they live
 // on a dedicated `books` release that is never tied to an app version — the
 // book evolves on its own cadence. Publishing a new edition is a single
 // `gh release upload books <file> --clobber`; these URLs never move.
 const BOOKS_TAG = 'books';
 const BOOKS_BASE = `https://github.com/Nikos-Unilasalle/VisionNodes/releases/download/${BOOKS_TAG}`;
 const BOOK_PDF_FR = `${BOOKS_BASE}/Le-monde-vu-par-les-nombres-FR.pdf`;
-const BOOK_PDF_EN = `${BOOKS_BASE}/The-world-seen-through-numbers-EN.pdf`;
+// English download temporarily disabled while the EN edition is being updated:
+// const BOOK_PDF_EN = `${BOOKS_BASE}/The-world-seen-through-numbers-EN.pdf`;
 
 // ─── Content ───────────────────────────────────────────────────────────────
 
@@ -165,11 +166,16 @@ const LearnPage = () => {
                 <a href={BOOK_PDF_FR} target="_blank" rel="noreferrer" className="btn-primary text-[15px]">
                   <Download size={16} /> Télécharger (FR)
                 </a>
-                <a href={BOOK_PDF_EN} target="_blank" rel="noreferrer" className="btn-secondary text-[15px]">
-                  <Download size={16} /> Download (EN)
-                </a>
+                <button
+                  type="button"
+                  disabled
+                  title="English edition temporarily unavailable while being updated"
+                  className="btn-secondary text-[15px] opacity-45 cursor-not-allowed"
+                >
+                  <Download size={16} /> Download (EN) — Updating
+                </button>
               </div>
-              <p className="text-[12px] text-[var(--text-xdim)] mt-3">Free PDF · ~74 MB · 402 pages</p>
+              <p className="text-[12px] text-[var(--text-xdim)] mt-3">Free PDF (FR) · 221 MB · 599 pages · EN edition temporarily paused</p>
             </motion.div>
           </div>
         </div>
@@ -268,15 +274,20 @@ const LearnPage = () => {
         <div className="container-md text-center">
           <h2 className="text-[30px] md:text-[38px] text-[var(--text-main)] mb-3">Get your free copy</h2>
           <p className="text-[15px] text-[var(--text-dim)] max-w-lg mx-auto mb-8">
-            The full book is available as a free PDF, in French and in English.
+            The full book is available as a free PDF in French (the English edition is currently being updated).
           </p>
           <div className="flex flex-wrap items-center justify-center gap-4">
             <a href={BOOK_PDF_FR} target="_blank" rel="noreferrer" className="btn-primary text-[15px]">
               <Download size={16} /> Version Française
             </a>
-            <a href={BOOK_PDF_EN} target="_blank" rel="noreferrer" className="btn-secondary text-[15px]">
-              <Download size={16} /> English Version
-            </a>
+            <button
+              type="button"
+              disabled
+              title="English edition temporarily unavailable while being updated"
+              className="btn-secondary text-[15px] opacity-45 cursor-not-allowed"
+            >
+              <Download size={16} /> English Version (updating)
+            </button>
           </div>
         </div>
       </section>
