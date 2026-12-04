@@ -1,6 +1,6 @@
 import cv2
 import numpy as np
-from registry import NodeProcessor, vision_node
+from registry import NodeProcessor, send_notification, vision_node
 
 @vision_node(
     type_id="feat_find_contours",
@@ -263,19 +263,79 @@ class BilateralFilterNode(NodeProcessor):
         
         return {"main": cv2.bilateralFilter(img, d, sc, ss)}
 
+_HOUGH_NOTIF = 'feat_hough_circles'
+HOUGH_METHOD_CLASSIC, HOUGH_METHOD_FAST = 0, 1
+HOUGH_LARGE_IMAGE_PX = 1000      # warn about unbounded radius above this size
+HOUGH_FALLBACK_COLOR = '00FF00'
+HOUGH_FAST_CANNY_MIN = 300.0     # HOUGH_GRADIENT_ALT uses Scharr gradients: needs a higher Canny threshold
+
+
+def _hex_to_bgr(color_hex):
+    try:
+        return tuple(int(color_hex[i:i + 2], 16) for i in (4, 2, 0)), color_hex
+    except (ValueError, IndexError):
+        fallback = HOUGH_FALLBACK_COLOR
+        return tuple(int(fallback[i:i + 2], 16) for i in (4, 2, 0)), fallback
+
+
+def _prepare_mask(mask_in, h, w):
+    """Any mask (bool, 0/1, 0/255, other size) → uint8 0/255 at (h, w)."""
+    mask = (np.asarray(mask_in) > 0).astype(np.uint8) * 255
+    if mask.ndim == 3:
+        mask = mask.max(axis=2)
+    if mask.shape[:2] != (h, w):
+        mask = cv2.resize(mask, (w, h), interpolation=cv2.INTER_NEAREST)
+    return mask
+
+
+def _fill_outside_mask(gray, mask):
+    """Replace the outside of the mask by the inside median: no artificial edge on the mask border."""
+    inside = gray[mask > 0]
+    fill = np.uint8(np.median(inside)) if inside.size else np.uint8(0)
+    return np.where(mask > 0, gray, fill).astype(np.uint8)
+
+
+def _detect_circles(gray, params):
+    method = int(params.get('method', HOUGH_METHOD_CLASSIC))
+    dp = float(params.get('dp', 1.2))
+    min_dist = float(params.get('min_dist', 100.0))
+    p1 = float(params.get('param1', 100.0))
+    min_r = int(params.get('min_r', 0))
+    max_r = int(params.get('max_r', 0))
+    if method == HOUGH_METHOD_FAST:
+        return cv2.HoughCircles(gray, cv2.HOUGH_GRADIENT_ALT, dp, min_dist,
+                                param1=max(p1, HOUGH_FAST_CANNY_MIN),
+                                param2=float(params.get('circularity', 0.8)),
+                                minRadius=min_r, maxRadius=max_r)
+    return cv2.HoughCircles(gray, cv2.HOUGH_GRADIENT, dp, min_dist, param1=p1,
+                            param2=float(params.get('param2', 30.0)),
+                            minRadius=min_r, maxRadius=max_r)
+
+
+def _empty_hough():
+    return {"main": None, "mask": None, "labels_map": None, "circles_list": [], "count": 0}
+
+
 @vision_node(
     type_id="feat_hough_circles",
     label="Hough Circles",
     category='segmentation',
     icon="Target",
     description=(
-        "Identifies perfect circular shapes in the image.\n\n"
+        "Identifies circular shapes in the image.\n\n"
         "Parameters:\n"
-        "- DP: Inverse ratio of accumulator resolution (1.0 = full, 1.2 = recommended).\n"
+        "- Method: Classic (tolerant, finds touching/imperfect circles, slow on textured or "
+        "noisy images) or Fast / Strict (HOUGH_GRADIENT_ALT: fast, precise, fewer false "
+        "positives, may miss imperfect circles).\n"
+        "- Pre-blur: Gaussian blur before detection (0 = off). Strongly speeds up Classic on "
+        "noisy or textured images.\n"
+        "- DP: Inverse ratio of accumulator resolution (1.0 = full, 1.2 = recommended, 1.5 for Fast).\n"
         "- Min Dist: Minimum distance between centers of detected circles.\n"
-        "- Canny High: Upper threshold for internal edge detection.\n"
-        "- Threshold: Center accumulator threshold (lower = more circles, but more noise).\n"
-        "- Min/Max Radius: Bounds for detected circle size in pixels."
+        "- Canny High: Upper threshold for internal edge detection (Fast uses at least 300).\n"
+        "- Threshold (Classic): Center accumulator threshold (lower = more circles, more noise).\n"
+        "- Circularity (Fast): 0-1, how perfect a circle must be (0.8 typical).\n"
+        "- Min/Max Radius: Bounds in pixels. Max 0 = unbounded: slow on large images, set it.\n"
+        "A connected mask restricts detection to circles centred inside it."
     ),
     inputs=[
         {"id": "image", "color": "image"},
@@ -289,10 +349,16 @@ class BilateralFilterNode(NodeProcessor):
         {"id": "count",        "color": "scalar"}
     ],
     params=[
+        {"id": "method",      "label": "Method",      "type": "enum",
+         "options": ["Classic (tolerant)", "Fast / Strict"], "default": HOUGH_METHOD_CLASSIC},
+        {"id": "pre_blur",    "label": "Pre-blur",    "type": "int", "min": 0, "max": 31, "default": 0},
         {"id": "dp",        "label": "DP",          "type": "scalar", "min": 1.0, "max": 10.0, "default": 1.2},
         {"id": "min_dist",  "label": "Min Dist",    "type": "scalar", "min": 1.0, "max": 1000.0, "default": 100.0},
         {"id": "param1",    "label": "Canny High",  "type": "scalar", "min": 1.0, "max": 500.0, "default": 100.0},
-        {"id": "param2",    "label": "Threshold",   "type": "scalar", "min": 1.0, "max": 500.0, "default": 30.0},
+        {"id": "param2",    "label": "Threshold",   "type": "scalar", "min": 1.0, "max": 500.0, "default": 30.0,
+         "show_if": {"param": "method", "value": HOUGH_METHOD_CLASSIC}},
+        {"id": "circularity", "label": "Circularity", "type": "float", "min": 0.1, "max": 1.0, "step": 0.05,
+         "default": 0.8, "show_if": {"param": "method", "value": HOUGH_METHOD_FAST}},
         {"id": "min_r",     "label": "Min Radius",  "type": "scalar", "min": 0, "max": 2000, "default": 0},
         {"id": "max_r",     "label": "Max Radius",  "type": "scalar", "min": 0, "max": 2000, "default": 0},
         {"id": "viz_color", "label": "Viz Color",   "type": "color", "default": "#00FF00"},
@@ -303,69 +369,63 @@ class HoughCirclesNode(NodeProcessor):
     def process(self, inputs, params):
         image = inputs.get('image')
         mask_in = inputs.get('mask')
-        
-        # Decide source image
-        if image is not None:
-            source = image
-        elif mask_in is not None:
-            source = mask_in
-        else:
-            return {"main": None, "mask": None, "circles_list": [], "count": 0}
-            
+        source = image if image is not None else mask_in
+        if source is None:
+            return _empty_hough()
+        if source.dtype == bool:
+            source = source.astype(np.uint8) * 255
+
         h, w = source.shape[:2]
-        gray = cv2.cvtColor(source, cv2.COLOR_BGR2GRAY) if len(source.shape) == 3 else source
-        
-        if image is not None and mask_in is not None:
-            # Restricted detection: apply mask to image
-            if mask_in.shape[:2] != (h, w):
-                mask_in = cv2.resize(mask_in, (w, h), interpolation=cv2.INTER_NEAREST)
-            gray = cv2.bitwise_and(gray, gray, mask=mask_in)
-        
-        dp = float(params.get('dp', 1.2))
-        min_dist = float(params.get('min_dist', 100.0))
-        p1 = float(params.get('param1', 100.0))
-        p2 = float(params.get('param2', 30.0))
-        min_r = int(params.get('min_r', 0))
-        max_r = int(params.get('max_r', 0))
-        
-        color_hex = str(params.get('viz_color', '#00FF00')).lstrip('#')
-        bgr = tuple(int(color_hex[i:i+2], 16) for i in (4, 2, 0))
+        gray = cv2.cvtColor(source, cv2.COLOR_BGR2GRAY) if source.ndim == 3 else source
+        gray = gray.astype(np.uint8)
+
+        roi = _prepare_mask(mask_in, h, w) if image is not None and mask_in is not None else None
+        if roi is not None:
+            gray = _fill_outside_mask(gray, roi)
+
+        blur = int(params.get('pre_blur', 0))
+        if blur > 0:
+            k = blur | 1  # Gaussian kernel must be odd
+            gray = cv2.GaussianBlur(gray, (k, k), 0)
+
+        if int(params.get('max_r', 0)) <= 0 and max(h, w) > HOUGH_LARGE_IMAGE_PX \
+                and int(params.get('method', HOUGH_METHOD_CLASSIC)) == HOUGH_METHOD_CLASSIC:
+            send_notification("Hough Circles: Max Radius = 0 on a large image is slow — set Max Radius, "
+                              "add Pre-blur or use the Fast method", level='warning', notif_id=_HOUGH_NOTIF)
+
+        bgr, color_hex = _hex_to_bgr(str(params.get('viz_color', '#00FF00')).lstrip('#'))
         thick = int(params.get('thickness', 2))
-        
-        circles = cv2.HoughCircles(gray, cv2.HOUGH_GRADIENT, dp, min_dist, param1=p1, param2=p2, minRadius=min_r, maxRadius=max_r)
-        
-        results = []
+        circles = _detect_circles(gray, params)
+
         out_img = source.copy()
-        if len(out_img.shape) == 2:
+        if out_img.ndim == 2:
             out_img = cv2.cvtColor(out_img, cv2.COLOR_GRAY2BGR)
         mask = np.zeros((h, w), dtype=np.uint8)
         labels_map = np.zeros((h, w), dtype=np.int32)
-        
-        if circles is not None:
-            circles = np.around(circles[0, :]).astype(np.int32)
-            for i, c in enumerate(circles):
-                cx, cy, r = int(c[0]), int(c[1]), int(c[2])
-                
-                # Draw on image
-                cv2.circle(out_img, (cx, cy), r, bgr, thick)
-                # Draw on mask
-                cv2.circle(mask, (cx, cy), r, 255, -1) 
-                # Draw on labels_map (unique ID)
-                cv2.circle(labels_map, (cx, cy), r, i + 1, -1)
-                
-                results.append({
-                    "id": i + 1,
-                    "label": f"circle_{i+1}",
-                    "_type": "graphics",
-                    "shape": "circle",
-                    "pts": [[float(cx / w), float(cy / h)]],
-                    "radius": float(r),
-                    "radius_rel": float(r / w),
-                    "area": float(np.pi * (r ** 2)),
-                    "relative": True,
-                    "color": f"#{color_hex}"
-                })
-                
+        results = []
+
+        found = [] if circles is None else np.around(circles[0, :, :3]).astype(np.int32)
+        for c in found:
+            cx, cy, r = int(c[0]), int(c[1]), int(c[2])
+            if roi is not None and not (0 <= cx < w and 0 <= cy < h and roi[cy, cx]):
+                continue
+            idx = len(results) + 1
+            cv2.circle(out_img, (cx, cy), r, bgr, thick)
+            cv2.circle(mask, (cx, cy), r, 255, -1)
+            cv2.circle(labels_map, (cx, cy), r, idx, -1)
+            results.append({
+                "id": idx,
+                "label": f"circle_{idx}",
+                "_type": "graphics",
+                "shape": "circle",
+                "pts": [[float(cx / w), float(cy / h)]],
+                "radius": float(r),
+                "radius_rel": float(r / w),
+                "area": float(np.pi * (r ** 2)),
+                "relative": True,
+                "color": f"#{color_hex}"
+            })
+
         return {
             "main": out_img,
             "mask": mask,
