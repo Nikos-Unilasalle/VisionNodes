@@ -106,6 +106,7 @@ export const CATEGORIES: Category[] = [
     { type: 'geom_cropper',          label: 'Auto Cropper',        description: 'Crops around a detected object bounding box with padding.' },
     { type: 'geom_approx_poly',      label: 'Approx Polygon',     description: 'Approximates a contour with fewer vertices (Ramer-Douglas-Peucker).' },
     { type: 'geom_fit_shape',        label: 'Fit Shape',          description: 'Fits an ellipse or rectangle to a contour.' },
+    { type: 'geom_fit_curve',        label: 'Fit Curve',          description: 'Fits a polynomial, B-spline, circle or ellipse to mask pixels or points (optional RANSAC).' },
     { type: 'geom_obb',              label: 'Oriented Bounding Box', description: 'Automatic alignment and angle correction with rotated mask output. Deskews content to its minimum-area oriented bounding box.' },
     { type: 'plugin_offset',         label: 'Offset Shift',             description: 'Translates the image by (dx, dy) pixels.' },
   ]},
