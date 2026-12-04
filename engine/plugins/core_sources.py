@@ -131,7 +131,10 @@ class ImageInput(NodeProcessor):
     outputs=[
         {"id": "main", "color": "image"},
         {"id": "frame", "color": "scalar"},
-        {"id": "total_frames", "color": "scalar"}
+        {"id": "total_frames", "color": "scalar"},
+        {"id": "fps", "color": "scalar"},
+        {"id": "time_s", "color": "scalar"},
+        {"id": "ended", "color": "boolean"},
     ],
     params=[
         {"id": "path", "label": "File Path", "type": "string", "default": "samples/face.mp4"},
@@ -150,22 +153,41 @@ class MovieInput(NodeProcessor):
         self.last_path = ""
         self.cap = None
         self.total_frames = 0
+        self.fps = 0.0
+        self._finished = False
         self._warned_missing = ""
+
+    def _empty_out(self):
+        return {
+            "main": None,
+            "frame": 0,
+            "total_frames": 0,
+            "fps": 0.0,
+            "time_s": 0.0,
+            "ended": False,
+        }
+
     def process(self, inputs, params):
         path = params.get('path', '')
-        if not path: return {"main": None}
+        if not path:
+            return self._empty_out()
         full_path = resolve_resource_path(path)
         if full_path != self.last_path:
-            if self.cap: self.cap.release()
+            if self.cap:
+                self.cap.release()
             self.cap = cv2.VideoCapture(full_path)
             if self.cap.isOpened():
                 self.last_path = full_path
                 self.total_frames = int(self.cap.get(cv2.CAP_PROP_FRAME_COUNT))
+                raw_fps = float(self.cap.get(cv2.CAP_PROP_FPS) or 0.0)
+                self.fps = raw_fps if (raw_fps > 0.0 and np.isfinite(raw_fps)) else 0.0
+                self._finished = False
                 self._warned_missing = ""
             elif not os.path.exists(full_path) and self._warned_missing != path:
                 self._warned_missing = path
                 send_notification(f"Movie not found: {path}", level="warning", notif_id="input_movie_missing")
-        if not self.cap or not self.cap.isOpened(): return {"main": None}
+        if not self.cap or not self.cap.isOpened():
+            return self._empty_out()
         playing = params.get('playing', False)
         command = None
 
@@ -190,6 +212,8 @@ class MovieInput(NodeProcessor):
                 ret, frame = False, None
             else:
                 ret, frame = self.cap.read()
+                if ret:
+                    self._finished = False
             if not ret:
                 # Fin du fichier. Reboucler sans le dire est dangereux pour tout ce qui
                 # accumule en aval — un Collect ou un Plotter Pro repartirait pour un
@@ -199,17 +223,37 @@ class MovieInput(NodeProcessor):
                 if bool(int(params.get('loop', 0))):
                     self.cap.set(cv2.CAP_PROP_POS_FRAMES, debut)
                     ret, frame = self.cap.read()
+                    self._finished = False
                 else:
                     self.cap.set(cv2.CAP_PROP_POS_FRAMES, fin)
                     ret, frame = self.cap.read()
+                    self._finished = True
                     command = {"type": "set_param", "node_id": "__self__",
                                "params": {"playing": False, "scrub_index": fin}}
         else:
             cible = max(debut, min(int(params.get('scrub_index', 0)), fin))
+            if cible < fin:
+                self._finished = False
             self.cap.set(cv2.CAP_PROP_POS_FRAMES, cible)
             ret, frame = self.cap.read()
         cur = int(self.cap.get(cv2.CAP_PROP_POS_FRAMES))
-        out = {"main": frame if ret else None, "frame": cur, "total_frames": self.total_frames}
+        frame_idx = max(0, cur - 1)
+        if self.fps > 0.0:
+            time_s = round(frame_idx / self.fps, 4)
+            duration = round(self.total_frames / self.fps, 2)
+        else:
+            pos_msec = float(self.cap.get(cv2.CAP_PROP_POS_MSEC) or 0.0)
+            time_s = round(pos_msec / 1000.0, 4) if (pos_msec > 0.0 and np.isfinite(pos_msec)) else 0.0
+            duration = 0.0
+        out = {
+            "main": frame if ret else None,
+            "frame": cur,
+            "total_frames": self.total_frames,
+            "fps": round(self.fps, 3),
+            "time_s": time_s,
+            "ended": bool(self._finished),
+            "duration": duration,
+        }
         if command:
             out["_command"] = command
         return out

@@ -10,6 +10,14 @@ import json
 import base64
 import threading
 import os
+import re
+
+try:
+    import pandas as pd
+    _PD_OK = True
+except ImportError:
+    pd = None  # type: ignore[assignment]
+    _PD_OK = False
 
 _NOTIF_ID = 'llm_inference'
 
@@ -124,11 +132,14 @@ def _post_json(url: str, headers: dict, payload: dict, timeout: int):
         {'id': 'image',   'color': 'image',  'label': 'Image (vision)'},
         {'id': 'prompt',  'color': 'string', 'label': 'User Prompt'},
         {'id': 'context', 'color': 'dict',   'label': 'Context (injected as JSON)'},
+        {'id': 'table',   'color': 'data',   'label': 'DataFrame (optional)'},
+        {'id': 'trigger', 'color': 'any',    'label': 'Trigger (bool / 0-1)'},
     ],
     outputs=[
         {'id': 'text',      'color': 'string', 'label': 'Response Text'},
         {'id': 'json_data', 'color': 'dict',   'label': 'JSON Data'},
         {'id': 'tokens',    'color': 'scalar', 'label': 'Tokens Used'},
+        {'id': 'table',     'color': 'data',   'label': 'Enriched DataFrame'},
     ],
     params=[
         {'id': 'run',          'label': 'Run',          'type': 'trigger', 'default': False},
@@ -145,6 +156,18 @@ def _post_json(url: str, headers: dict, payload: dict, timeout: int):
          'default': 'Describe what you see.'},
         {'id': 'json_mode',    'label': 'JSON Mode',    'type': 'bool',    'default': False},
         {'id': 'thinking',     'label': 'Thinking (Ollama)', 'type': 'bool', 'default': False},
+        {'id': '_sec_table', 'label': 'DataFrame Mode', 'type': 'section'},
+        {'id': 'table_mode',   'label': 'Table Mode', 'type': 'enum',
+         'options': ['Single (whole input)', 'Batch (per DataFrame row)'], 'default': 0},
+        {'id': 'context_window', 'label': 'Row Context Window (prev/next)', 'type': 'int',
+         'default': 0, 'min': 0, 'max': 10,
+         'show_if': {'param': 'table_mode', 'value': 1}},
+        {'id': 'output_col',   'label': 'Fallback Output Column', 'type': 'string',
+         'default': 'llm_output',
+         'show_if': {'param': 'table_mode', 'value': 1}},
+        {'id': 'max_rows',     'label': 'Max Rows (0 = all)', 'type': 'int',
+         'default': 0, 'min': 0, 'max': 10000,
+         'show_if': {'param': 'table_mode', 'value': 1}},
         {'id': '_sec_inference', 'label': 'Inference', 'type': 'section'},
         {'id': 'temperature',  'label': 'Temperature',  'type': 'float',
          'default': 0.7, 'min': 0.0, 'max': 2.0, 'step': 0.05},
@@ -161,9 +184,11 @@ class LLMInferenceNode(NodeProcessor):
         super().__init__()
         self._cache_result = None
         self._running = False
+        self._prev_manual_run = False
+        self._prev_wire_trigger = False
 
     def _empty(self, msg: str = '') -> dict:
-        return {'text': msg, 'json_data': None, 'tokens': 0.0}
+        return {'text': msg, 'json_data': None, 'tokens': 0.0, 'table': None}
 
     def _resolve_api_key(self, provider: str, api_key_param: str) -> str:
         """Return API key from param, env, or persisted secrets (priority order)."""
@@ -305,13 +330,149 @@ class LLMInferenceNode(NodeProcessor):
             content = [{'type': 'text', 'text': user_text}]
         return [{'role': 'user', 'content': content}]
 
+    @staticmethod
+    def _to_bool(val) -> bool:
+        if val is None:
+            return False
+        if isinstance(val, (int, float)) and not isinstance(val, bool):
+            return float(val) > 0.5
+        return bool(val)
+
+    @staticmethod
+    def _parse_json_text(text: str):
+        cleaned = (text or '').strip()
+        if cleaned.startswith('```'):
+            cleaned = cleaned.split('\n', 1)[-1].rsplit('```', 1)[0].strip()
+        try:
+            return json.loads(cleaned), True
+        except Exception:
+            return {'raw': text}, False
+
+    @staticmethod
+    def _serialize_row(row: dict) -> dict:
+        out = {}
+        for k, v in row.items():
+            if isinstance(v, np.integer):
+                out[str(k)] = int(v)
+            elif isinstance(v, (float, np.floating)):
+                out[str(k)] = None if v != v else float(v)
+            else:
+                out[str(k)] = v
+        return out
+
+    @staticmethod
+    def _render_row_prompt(template: str, row_dict: dict) -> tuple[str, bool]:
+        """Substitute `{col}` tokens matching keys in row_dict; leave JSON `{}` intact."""
+        substituted = False
+
+        def _repl(match):
+            nonlocal substituted
+            key = match.group(1)
+            if key in row_dict:
+                substituted = True
+                val = row_dict[key]
+                return '' if val is None else str(val)
+            return match.group(0)
+
+        rendered = re.sub(r'\{([A-Za-z0-9_]+)\}', _repl, template)
+        return rendered, substituted
+
+    def _invoke_provider(self, provider: str, api_key: str, base_url: str, model: str,
+                         system: str, user_text: str, img_b64: str | None,
+                         json_mode: bool, temperature: float, max_tokens: int,
+                         timeout: int, thinking: bool) -> tuple:
+        if provider == 'Anthropic':
+            msgs = self._build_messages_anthropic(user_text, img_b64)
+            return self._call_anthropic(
+                api_key, model, system, msgs, max_tokens, temperature, timeout
+            )
+        if provider in ('Ollama (local)', 'Ollama (cloud)'):
+            return self._call_ollama_native(
+                base_url, api_key, model, system, user_text, img_b64,
+                json_mode, temperature, max_tokens, timeout, thinking
+            )
+        msgs = self._build_messages_openai(system, user_text, img_b64)
+        return self._call_openai_compatible(
+            base_url, api_key, model, msgs, json_mode, temperature, max_tokens, timeout
+        )
+
+    def _run_batch(self, df, base_prompt: str, context: dict | None,
+                   provider: str, api_key: str, base_url: str, model: str,
+                   system: str, img_b64: str | None, json_mode: bool,
+                   temperature: float, max_tokens: int, timeout: int,
+                   thinking: bool, params: dict) -> dict:
+        max_rows = int(params.get('max_rows', 0) or 0)
+        work_df = df.head(max_rows) if max_rows > 0 else df
+        records = [self._serialize_row(r) for r in work_df.to_dict(orient='records')]
+        ctx_win = max(0, int(params.get('context_window', 0) or 0))
+        out_col = str(params.get('output_col', 'llm_output') or 'llm_output').strip() or 'llm_output'
+        total_tokens = 0.0
+        enriched = []
+        n = len(records)
+
+        for i, row_dict in enumerate(records):
+            self.report_progress((i + 0.2) / max(n, 1), f'LLM Batch: {i + 1}/{n} ({model})…')
+            row_prompt, used_placeholder = self._render_row_prompt(base_prompt, row_dict)
+            if not used_placeholder:
+                row_prompt += f"\n\nRow data:\n{json.dumps(row_dict, ensure_ascii=False, indent=2)}"
+            if ctx_win > 0:
+                prev_rows = records[max(0, i - ctx_win):i]
+                next_rows = records[i + 1:min(n, i + 1 + ctx_win)]
+                neighbor_ctx = {'previous_rows': prev_rows, 'next_rows': next_rows}
+                row_prompt += f"\n\nSurrounding rows:\n{json.dumps(neighbor_ctx, ensure_ascii=False)}"
+            if isinstance(context, dict) and context:
+                row_prompt += f"\n\nContext:\n{json.dumps(context, ensure_ascii=False, indent=2)}"
+            if json_mode and 'json' not in row_prompt.lower():
+                row_prompt += '\n\nRespond with valid JSON only.'
+
+            text, tokens = self._invoke_provider(
+                provider, api_key, base_url, model, system, row_prompt, img_b64,
+                json_mode, temperature, max_tokens, timeout, thinking
+            )
+            total_tokens += float(tokens or 0.0)
+            out_row = dict(row_dict)
+            if json_mode:
+                parsed, ok = self._parse_json_text(text)
+                if ok and isinstance(parsed, dict):
+                    for k, v in parsed.items():
+                        out_row[str(k)] = json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v
+                else:
+                    out_row[out_col] = text
+            else:
+                out_row[out_col] = text
+            enriched.append(out_row)
+
+        out_df = pd.DataFrame(enriched) if _PD_OK else None
+        self.report_progress(1.0, f'LLM Batch: done ({n} rows, {int(total_tokens)} tokens)')
+        result = {
+            'text': json.dumps(enriched, ensure_ascii=False, indent=2),
+            'json_data': {'rows': enriched, 'count': n},
+            'tokens': total_tokens,
+            'table': out_df,
+        }
+        if _PD_OK and isinstance(out_df, pd.DataFrame):
+            result['df_meta'] = {
+                'shape': list(out_df.shape),
+                'columns': [str(c) for c in out_df.columns],
+                'dtypes': {str(c): str(out_df[c].dtype) for c in out_df.columns},
+                'nulls': {str(c): int(out_df[c].isna().sum()) for c in out_df.columns},
+                'head': [self._serialize_row(r) for r in out_df.head(8).to_dict(orient='records')],
+            }
+        return result
+
     def process(self, inputs: dict, params: dict) -> dict:
-        # Trigger gate
-        triggered = bool(params.get('run', False))
-        if not triggered:
+        manual_now = bool(params.get('run', False))
+        manual_edge = manual_now and not self._prev_manual_run
+        self._prev_manual_run = manual_now
+
+        wire_now = self._to_bool(inputs.get('trigger'))
+        wire_edge = wire_now and not self._prev_wire_trigger
+        self._prev_wire_trigger = wire_now
+
+        if not (manual_edge or wire_edge):
             if self._cache_result is not None:
                 return self._cache_result
-            return self._empty('Press Run to execute')
+            return self._empty('Press Run or send Trigger to execute')
 
         if self._running:
             return self._cache_result or self._empty('Running…')
@@ -327,54 +488,65 @@ class LLMInferenceNode(NodeProcessor):
         timeout      = int(params.get('timeout', 30))
         json_mode    = bool(params.get('json_mode', False))
         thinking     = bool(params.get('thinking', False))
+        table_mode   = int(params.get('table_mode', 0) or 0)
 
         # User prompt: port takes priority over param
         user_text = inputs.get('prompt') or params.get('user_prompt', 'Describe what you see.')
         if not isinstance(user_text, str):
             user_text = str(user_text)
 
-        # Inject context dict if connected
         context = inputs.get('context')
-        if isinstance(context, dict) and context:
-            user_text += f'\n\nContext:\n{json.dumps(context, ensure_ascii=False, indent=2)}'
-
-        if json_mode and 'json' not in user_text.lower():
-            user_text += '\n\nRespond with valid JSON only.'
-
-        # Encode image if connected
+        table_in = inputs.get('table')
         img = inputs.get('image')
         img_b64 = _img_to_b64(img) if img is not None else None
-
         base_url = custom_url or _BASE_URLS.get(provider, '')
 
         # Cloud providers require an API key
         if provider in _REQUIRES_KEY and not api_key:
             return self._empty(f'{provider}: no API key — enter it in the param field')
 
+        if not self.ensure_packages(['requests'], notif_id=_NOTIF_ID):
+            return self._empty('requests package unavailable')
+
+        if table_mode == 1:
+            if not _PD_OK or not isinstance(table_in, pd.DataFrame) or table_in.empty:
+                return self._empty('Batch mode requires a non-empty DataFrame on the table input')
+            self._running = True
+            try:
+                result = self._run_batch(
+                    table_in, user_text, context if isinstance(context, dict) else None,
+                    provider, api_key, base_url, model, system, img_b64,
+                    json_mode, temperature, max_tokens, timeout, thinking, params
+                )
+                self._cache_result = result
+                return result
+            except Exception as e:
+                err = str(e)
+                print(f'[LLM] Batch error: {err}')
+                send_notification(f'LLM error: {err[:120]}', level='error', notif_id=_NOTIF_ID)
+                result = self._empty(f'Error: {err[:200]}')
+                self._cache_result = result
+                return result
+            finally:
+                self._running = False
+
+        # Single mode: inject context dict and optional DataFrame
+        if isinstance(context, dict) and context:
+            user_text += f'\n\nContext:\n{json.dumps(context, ensure_ascii=False, indent=2)}'
+        if _PD_OK and isinstance(table_in, pd.DataFrame) and not table_in.empty:
+            rows = [self._serialize_row(r) for r in table_in.to_dict(orient='records')]
+            user_text += f'\n\nTable ({len(rows)} rows):\n{json.dumps(rows, ensure_ascii=False, indent=2)}'
+
+        if json_mode and 'json' not in user_text.lower():
+            user_text += '\n\nRespond with valid JSON only.'
+
         self.report_progress(0.1, f'LLM: calling {provider} / {model}…')
-
+        self._running = True
         try:
-            if not self.ensure_packages(['requests'], notif_id=_NOTIF_ID):
-                return self._empty('requests package unavailable')
-
-            if provider == 'Anthropic':
-                msgs = self._build_messages_anthropic(user_text, img_b64)
-                text, tokens = self._call_anthropic(
-                    api_key, model, system, msgs, max_tokens, temperature, timeout
-                )
-            elif provider in ('Ollama (local)', 'Ollama (cloud)'):
-                # Both use native /api/chat; cloud adds Bearer auth (api_key)
-                text, tokens = self._call_ollama_native(
-                    base_url, api_key, model, system, user_text, img_b64,
-                    json_mode, temperature, max_tokens, timeout, thinking
-                )
-            else:
-                # OpenAI, Groq, Custom — OpenAI-compatible with Bearer auth
-                msgs = self._build_messages_openai(system, user_text, img_b64)
-                text, tokens = self._call_openai_compatible(
-                    base_url, api_key, model, msgs, json_mode, temperature, max_tokens, timeout
-                )
-
+            text, tokens = self._invoke_provider(
+                provider, api_key, base_url, model, system, user_text, img_b64,
+                json_mode, temperature, max_tokens, timeout, thinking
+            )
         except Exception as e:
             err = str(e)
             print(f'[LLM] Error: {err}')
@@ -382,21 +554,15 @@ class LLMInferenceNode(NodeProcessor):
             result = self._empty(f'Error: {err[:200]}')
             self._cache_result = result
             return result
+        finally:
+            self._running = False
 
-        # Parse JSON if mode enabled
         json_data = None
         if json_mode:
-            try:
-                # Strip markdown code fences if present
-                cleaned = text.strip()
-                if cleaned.startswith('```'):
-                    cleaned = cleaned.split('\n', 1)[-1].rsplit('```', 1)[0].strip()
-                json_data = json.loads(cleaned)
-            except Exception:
-                json_data = {'raw': text}
+            json_data, _ = self._parse_json_text(text)
 
         self.report_progress(1.0, f'LLM: done ({int(tokens)} tokens)')
 
-        result = {'text': text, 'json_data': json_data, 'tokens': tokens}
+        result = {'text': text, 'json_data': json_data, 'tokens': tokens, 'table': None}
         self._cache_result = result
         return result

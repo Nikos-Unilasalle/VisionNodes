@@ -30,6 +30,7 @@ export const CATEGORIES: Category[] = [
     { type: 'input_folder_images', label: 'Folder Images', description: 'Iterates every image in a folder, one per tick — for batch processing hundreds of images through the same pipeline.' },
     { type: 'input_solid_color', label: 'Solid Color', description: 'Generates an image of a custom solid color.' },
     { type: 'plugin_audio_input', label: 'Audio File',  description: 'Loads an audio file (.wav, .mp3, .flac…).' },
+    { type: 'input_text_file', label: 'Text / Subtitle File', description: 'Loads a text or timed-subtitle file (.srt, .vtt, .txt, .md, .json) with optional time_s sync.' },
     { type: 'gen_canvas', label: 'Canvas', description: 'Procedural float32 image generator: solid, dot, noise, value noise, checkerboard, stripes, dots, gradients, rings.' },
   ]},
   { id: 'output', label: 'Output', icon: Maximize, section: 'generic', nodes: [
@@ -37,6 +38,7 @@ export const CATEGORIES: Category[] = [
     { type: 'output_movie',        label: 'Movie Export', description: 'Records the pipeline to an MP4 file.' },
     { type: 'util_compose',        label: 'Compose',      description: 'Combines two images: side-by-side, split view, blend, difference, or checkerboard.' },
     { type: 'output_save_frame',   label: 'Save Frame',   description: 'Saves an image to disk on trigger. Supports PNG, JPG, TIFF, BMP.' },
+    { type: 'output_text_export',  label: 'Text Export',  description: 'Saves text, dict, list, or DataFrame to .txt, .md, or .json on trigger.' },
   ]},
   { id: 'canvas', label: 'Canvas', icon: Layout, section: 'generic', nodes: [
     { type: 'canvas_note',    label: 'Note',         description: 'Sticky note (optional text input in Append or Replace mode). Double-click to edit.' },
@@ -104,6 +106,7 @@ export const CATEGORIES: Category[] = [
     { type: 'geom_cropper',          label: 'Auto Cropper',        description: 'Crops around a detected object bounding box with padding.' },
     { type: 'geom_approx_poly',      label: 'Approx Polygon',     description: 'Approximates a contour with fewer vertices (Ramer-Douglas-Peucker).' },
     { type: 'geom_fit_shape',        label: 'Fit Shape',          description: 'Fits an ellipse or rectangle to a contour.' },
+    { type: 'geom_fit_curve',        label: 'Fit Curve',          description: 'Fits a polynomial, B-spline, circle or ellipse to mask pixels or points (optional RANSAC).' },
     { type: 'geom_obb',              label: 'Oriented Bounding Box', description: 'Automatic alignment and angle correction with rotated mask output. Deskews content to its minimum-area oriented bounding box.' },
     { type: 'plugin_offset',         label: 'Offset Shift',             description: 'Translates the image by (dx, dy) pixels.' },
   ]},
@@ -252,6 +255,7 @@ export const CATEGORIES: Category[] = [
     { type: 'sci_region_props',       label: 'Region Properties',   description: 'Extracts shape properties from labeled regions (area, perimeter…).' },
     { type: 'sci_region_color_stats', label: 'Region Color Stats',  description: 'Computes color statistics per segmented region.' },
     { type: 'feat_mask_stats',        label: 'Mask Statistics',     description: 'Computes area (px and %), center of gravity, and bounding box from a binary mask. Supports intensity-weighted centroid.' },
+    { type: 'sci_zone_sampler',       label: 'Zone Value Sampler',  description: 'Compares any value map (image channel or float map) between zones (mask in/out or label map): equal-size pixel samples per zone as a table, per-zone stats, median ratio.' },
     { type: 'sci_interactive_calibration', label: 'Visual Calibration', description: 'Calculates a calibration factor by drawing a line of known length.' },
     { type: 'sci_calibration',        label: 'Unit Calibration',    description: 'Converts pixel measurements into real-world units.' },
     { type: 'sci_visual_measure',     label: 'Ruler',               description: 'Interactive visual ruler with real-world calibration.' },
