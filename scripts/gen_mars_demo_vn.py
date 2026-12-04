@@ -139,6 +139,10 @@ def build():
     edge('img', 'main', 'profile', 'image')
     edge('profile', 'main', 'disp_profile', 'main')
     edge('profile', 'chart', 'disp_chart', 'main')
+    node('plot_profile', 'df_plot', 'Transect plot', f4, 2, 0,
+         {'chart_type': 0, 'x_col': 'distance_px', 'y_cols': 'value',
+          'title': 'Brightness along the transect', 'legend': False})
+    edge('profile', 'profile', 'plot_profile', 'table')
 
     # 5 — intuition test: compare the roughness map between the two zones of the mask
     node('intuition', 'sci_zone_sampler', 'Roughness: dark vs surroundings', f5, 0, 0,

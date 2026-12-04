@@ -404,6 +404,26 @@
       }
     },
     {
+      "id": "plot_profile",
+      "type": "df_plot",
+      "position": {
+        "x": 1250,
+        "y": 840
+      },
+      "data": {
+        "label": "DataFrame Plot",
+        "params": {
+          "chart_type": 0,
+          "x_col": "distance_px",
+          "y_cols": "value",
+          "title": "Brightness along the transect",
+          "legend": false,
+          "color_index": 3
+        },
+        "userLabel": "Transect plot"
+      }
+    },
+    {
       "id": "intuition",
       "type": "sci_zone_sampler",
       "position": {
@@ -586,34 +606,41 @@
     },
     {
       "id": "e16",
+      "source": "profile",
+      "target": "plot_profile",
+      "sourceHandle": "data__profile",
+      "targetHandle": "data__table"
+    },
+    {
+      "id": "e17",
       "source": "rough",
       "target": "intuition",
       "sourceHandle": "any__raw",
       "targetHandle": "any__values"
     },
     {
-      "id": "e17",
+      "id": "e18",
       "source": "dark_clean",
       "target": "intuition",
       "sourceHandle": "mask__mask",
       "targetHandle": "mask__mask"
     },
     {
-      "id": "e18",
+      "id": "e19",
       "source": "intuition",
       "target": "plot_box",
       "sourceHandle": "data__table",
       "targetHandle": "data__table"
     },
     {
-      "id": "e19",
+      "id": "e20",
       "source": "intuition",
       "target": "plot_hist",
       "sourceHandle": "data__table",
       "targetHandle": "data__table"
     },
     {
-      "id": "e20",
+      "id": "e21",
       "source": "intuition",
       "target": "summary",
       "sourceHandle": "dict__stats",
