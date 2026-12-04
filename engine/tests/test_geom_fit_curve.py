@@ -124,3 +124,24 @@ def test_no_input_returns_empty_result():
 
     assert res['main'] is None
     assert res['curve'] == []
+
+
+def test_ransac_polynomial_emits_no_rank_warning():
+    import warnings
+    pts = _parabola_points(n=60) + [{'x': 100.0, 'y': 100.0}, {'x': 100.0, 'y': 101.0}]
+
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        res = FitCurveNode().process({'points': pts}, _params(robust=True, degree=3))
+
+    assert len(res['coeffs']) == 4
+
+
+def test_overlay_label_fits_narrow_image():
+    mask = np.zeros((60, 60), np.uint8)
+    cv2.circle(mask, (30, 30), 20, 255, 1)
+
+    res = FitCurveNode().process({'mask': mask}, _params(model=MODEL_CIRCLE))
+
+    assert res['main'].shape == (60, 60, 3)
+    assert abs(res['coeffs'][2] - 20) < 1.0

@@ -7,6 +7,7 @@ into a smooth analytic curve, optionally with RANSAC so clutter pixels do not
 drag the fit away.
 """
 
+import warnings
 from typing import Callable, NamedTuple
 
 import cv2
@@ -21,6 +22,11 @@ _SUBSAMPLE_SEED = 0         # deterministic subsampling → stable output betwee
 MODEL_POLY_X, MODEL_POLY_Y, MODEL_SPLINE, MODEL_CIRCLE, MODEL_ELLIPSE = range(5)
 MODEL_NAMES = ['Polynomial y = f(x)', 'Polynomial x = f(y)', 'B-Spline (free curve)',
                'Circle', 'Ellipse']
+MODEL_SHORT_NAMES = ['Poly y(x)', 'Poly x(y)', 'Spline', 'Circle', 'Ellipse']
+
+LABEL_FONT_SCALE = 0.55     # overlay label size, shrunk to fit narrow images
+LABEL_MIN_FONT_SCALE = 0.3
+LABEL_MARGIN = 8
 
 CURVE_COLOR = (0, 220, 0)
 INLIER_COLOR = (255, 200, 0)
@@ -107,7 +113,10 @@ def _poly_model(degree: int, swap: bool) -> Model:
 
     def fit(pts):
         u, v = split(pts)
-        return np.polyfit(u, v, degree)
+        with warnings.catch_warnings():
+            # RANSAC minimal samples are often ill-conditioned; the consensus vote handles it
+            warnings.simplefilter('ignore', np.exceptions.RankWarning)
+            return np.polyfit(u, v, degree)
 
     def sample(c, n, all_pts):
         u_all, _ = split(all_pts)
@@ -246,9 +255,18 @@ def draw_overlay(canvas, pts, inliers, curve, label, show_outliers):
     if len(curve) >= 2:
         poly = np.round(curve).astype(np.int32).reshape(-1, 1, 2)
         cv2.polylines(out, [poly], False, CURVE_COLOR, 2, cv2.LINE_AA)
-    cv2.putText(out, label, (8, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 0, 0), 3, cv2.LINE_AA)
-    cv2.putText(out, label, (8, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.55, CURVE_COLOR, 1, cv2.LINE_AA)
+    _draw_label(out, label)
     return out
+
+
+def _draw_label(out, label):
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    text_w = cv2.getTextSize(label, font, LABEL_FONT_SCALE, 1)[0][0]
+    room = max(out.shape[1] - 2 * LABEL_MARGIN, 1)
+    scale = max(LABEL_MIN_FONT_SCALE, LABEL_FONT_SCALE * min(1.0, room / max(text_w, 1)))
+    org = (LABEL_MARGIN, LABEL_MARGIN + int(28 * scale))
+    cv2.putText(out, label, org, font, scale, (0, 0, 0), 3, cv2.LINE_AA)
+    cv2.putText(out, label, org, font, scale, CURVE_COLOR, 1, cv2.LINE_AA)
 
 
 # ── node ─────────────────────────────────────────────────────────────────────
@@ -322,7 +340,7 @@ class FitCurveNode(NodeProcessor):
         curve = model.sample(fitted, int(params.get('samples', 200)), pts)
         res = model.residuals(fitted, pts[inliers]) if inliers.any() else model.residuals(fitted, pts)
         rmse = float(np.sqrt(np.mean(res ** 2)))
-        label = f'{MODEL_NAMES[model_id]}  rmse={rmse:.2f}px  inliers={int(inliers.sum())}/{len(pts)}'
+        label = f'{MODEL_SHORT_NAMES[model_id]}  rmse {rmse:.2f}px  {int(inliers.sum())}/{len(pts)} pts'
 
         return {
             'main': draw_overlay(canvas, pts, inliers, curve, label, robust),
