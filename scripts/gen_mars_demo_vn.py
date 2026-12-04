@@ -29,6 +29,8 @@ UI_INPUT_ALIASES = {('filter_blur', 'image'): 'main'}
 OTSU_INV = 3
 STD_DEV = 1
 INFERNO = 2
+FIT_CIRCLE = 3
+CRATER_ROI = '{"x":0.86,"y":0.19,"w":0.14,"h":0.16}'  # large fresh crater, east of the fossae
 
 
 def frame(fid, title, x, y, cols, rows, color):
@@ -95,6 +97,8 @@ def build():
     f2 = frame('frame-2', '2 — Dépôt sombre (albédo)', x, 0, 4, 2, 1)
     x += 4 * DX + 60 + FRAME_GAP
     f3 = frame('frame-3', '3 — Rugosité du terrain', x, 0, 4, 2, 2)
+    x += 4 * DX + 60 + FRAME_GAP
+    f6 = frame('frame-6', '6 — Mesurer un cratère (cercle robuste)', x, 0, 5, 2, 5)
     f4 = frame('frame-4', '4 — Coupe à travers les failles', 2 * DX + 60 + FRAME_GAP, 2 * DY + 170, 3, 2, 3)
     f5 = frame('frame-5', '5 — Intuition : le dépôt sombre est-il plus lisse ?',
                2 * DX + 60 + FRAME_GAP + 3 * DX + 60 + FRAME_GAP, 2 * DY + 170, 5, 2, 4)
@@ -161,6 +165,33 @@ def build():
     edge('intuition', 'table', 'plot_hist', 'table')
     edge('intuition', 'stats', 'summary', 'data')
 
+    # 6 — crater rim: edges are cluttered (central peak, ejecta, shadow) → RANSAC circle
+    node('crater_crop', 'geom_crop_rect', 'Crater ROI', f6, 0, 0, {'rect': CRATER_ROI})
+    node('crater_blur', 'filter_blur', 'Smooth texture', f6, 1, 0, {'method': 0, 'size': 7, 'sigma': 0})
+    node('crater_edges', 'filter_canny', 'Rim edges', f6, 2, 0, {'low': 50, 'high': 120})
+    node('crater_edge_mask', 'plugin_image_to_mask', None, f6, 3, 0)
+    node('crater_fit', 'geom_fit_curve', 'Rim circle (RANSAC)', f6, 4, 0,
+         {'model': FIT_CIRCLE, 'robust': True, 'threshold': 3.0, 'iterations': 800, 'samples': 200})
+    node('crater_disp', 'output_display', 'Fitted rim', f6, 4, 1)
+    node('crater_numbers', 'data_inspector', 'Circle cx, cy, r (px)', f6, 3, 1)
+    edge('img', 'main', 'crater_crop', 'image')
+    edge('crater_crop', 'main', 'crater_blur', 'image')
+    edge('crater_blur', 'main', 'crater_edges', 'image')
+    edge('crater_edges', 'main', 'crater_edge_mask', 'image')
+    edge('crater_edge_mask', 'mask', 'crater_fit', 'mask')
+    edge('crater_crop', 'main', 'crater_fit', 'image')
+    edge('crater_fit', 'main', 'crater_disp', 'main')
+    edge('crater_fit', 'coeffs', 'crater_numbers', 'data')
+    note('note-crater',
+         "Lecture : Canny trouve le rebord… mais aussi le pic central,\n"
+         "les éjectas et le bord de l'ombre (points rouges).\n"
+         "RANSAC garde le cercle soutenu par le plus de points (cyan).\n\n"
+         "À tester : décocher « Robust » → le cercle gonfle (r +4 px)\n"
+         "et colle moins au rebord (−25 % de points cyan).\n"
+         "Déplacer le recadrage sur un autre cratère.\n"
+         "Rayon en pixels : × résolution (m/px) pour un diamètre réel.",
+         f6[0], f6[1] + DY, w=3 * DX - 20, h=DY - 40, bg='#dcfce7', fg='#14532d')
+
     note('note-intro',
          "DÉMO — Explorer une surface martienne\n\n"
          "Une seule image orbitale, aucune ligne de code au départ.\n"
@@ -168,7 +199,9 @@ def build():
          "2. On cartographie la rugosité du relief.\n"
          "3. On trace une coupe à travers les failles.\n"
          "4. Intuition : le dépôt sombre nappe-t-il le relief ?\n"
-         "   → un nœud compare la rugosité dedans / dehors.\n\n"
+         "   → un nœud compare la rugosité dedans / dehors.\n"
+         "5. On mesure un cratère : cercle ajusté au rebord,\n"
+         "   RANSAC ignore pic central, éjectas et ombre.\n\n"
          "Tout paramètre est modifiable en direct.",
          0, 2 * DY + 170, w=2 * DX + 60, h=2 * DY + 90)
     note('note-intuition',

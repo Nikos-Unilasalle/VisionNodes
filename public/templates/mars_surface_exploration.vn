@@ -67,6 +67,28 @@
       "height": 690
     },
     {
+      "id": "frame-6",
+      "type": "canvas_frame",
+      "position": {
+        "x": 3120,
+        "y": 0
+      },
+      "style": {
+        "width": 1410,
+        "height": 690,
+        "zIndex": -1
+      },
+      "data": {
+        "label": "Frame",
+        "params": {
+          "title": "6 — Mesurer un cratère (cercle robuste)",
+          "color_index": 5
+        }
+      },
+      "width": 1410,
+      "height": 690
+    },
+    {
       "id": "frame-4",
       "type": "canvas_frame",
       "position": {
@@ -111,6 +133,29 @@
       "height": 690
     },
     {
+      "id": "note-crater",
+      "type": "canvas_note",
+      "position": {
+        "x": 3150,
+        "y": 370
+      },
+      "style": {
+        "width": 790,
+        "height": 260
+      },
+      "data": {
+        "label": "Note",
+        "id": "note-crater",
+        "params": {
+          "text": "Lecture : Canny trouve le rebord… mais aussi le pic central,\nles éjectas et le bord de l'ombre (points rouges).\nRANSAC garde le cercle soutenu par le plus de points (cyan).\n\nÀ tester : décocher « Robust » → le cercle gonfle (r +4 px)\net colle moins au rebord (−25 % de points cyan).\nDéplacer le recadrage sur un autre cratère.\nRayon en pixels : × résolution (m/px) pour un diamètre réel.",
+          "bg_color": "#dcfce7",
+          "text_color": "#14532d"
+        }
+      },
+      "width": 790,
+      "height": 260
+    },
+    {
       "id": "note-intro",
       "type": "canvas_note",
       "position": {
@@ -125,7 +170,7 @@
         "label": "Note",
         "id": "note-intro",
         "params": {
-          "text": "DÉMO — Explorer une surface martienne\n\nUne seule image orbitale, aucune ligne de code au départ.\n1. On isole le dépôt sombre (albédo).\n2. On cartographie la rugosité du relief.\n3. On trace une coupe à travers les failles.\n4. Intuition : le dépôt sombre nappe-t-il le relief ?\n   → un nœud compare la rugosité dedans / dehors.\n\nTout paramètre est modifiable en direct.",
+          "text": "DÉMO — Explorer une surface martienne\n\nUne seule image orbitale, aucune ligne de code au départ.\n1. On isole le dépôt sombre (albédo).\n2. On cartographie la rugosité du relief.\n3. On trace une coupe à travers les failles.\n4. Intuition : le dépôt sombre nappe-t-il le relief ?\n   → un nœud compare la rugosité dedans / dehors.\n5. On mesure un cratère : cercle ajusté au rebord,\n   RANSAC ignore pic central, éjectas et ombre.\n\nTout paramètre est modifiable en direct.",
           "bg_color": "#fef3c7",
           "text_color": "#78350f"
         }
@@ -496,6 +541,121 @@
         },
         "userLabel": "Roughness distributions"
       }
+    },
+    {
+      "id": "crater_crop",
+      "type": "geom_crop_rect",
+      "position": {
+        "x": 3150,
+        "y": 70
+      },
+      "data": {
+        "label": "Crop",
+        "params": {
+          "rect": "{\"x\":0.86,\"y\":0.19,\"w\":0.14,\"h\":0.16}",
+          "color_index": 5
+        },
+        "userLabel": "Crater ROI"
+      }
+    },
+    {
+      "id": "crater_blur",
+      "type": "filter_blur",
+      "position": {
+        "x": 3420,
+        "y": 70
+      },
+      "data": {
+        "label": "Blur",
+        "params": {
+          "method": 0,
+          "size": 7,
+          "sigma": 0,
+          "color_index": 5
+        },
+        "userLabel": "Smooth texture"
+      }
+    },
+    {
+      "id": "crater_edges",
+      "type": "filter_canny",
+      "position": {
+        "x": 3690,
+        "y": 70
+      },
+      "data": {
+        "label": "Canny Edge",
+        "params": {
+          "low": 50,
+          "high": 120,
+          "color_index": 5
+        },
+        "userLabel": "Rim edges"
+      }
+    },
+    {
+      "id": "crater_edge_mask",
+      "type": "plugin_image_to_mask",
+      "position": {
+        "x": 3960,
+        "y": 70
+      },
+      "data": {
+        "label": "Image to Mask",
+        "params": {
+          "color_index": 5
+        }
+      }
+    },
+    {
+      "id": "crater_fit",
+      "type": "geom_fit_curve",
+      "position": {
+        "x": 4230,
+        "y": 70
+      },
+      "data": {
+        "label": "Fit Curve",
+        "params": {
+          "model": 3,
+          "robust": true,
+          "threshold": 3.0,
+          "iterations": 800,
+          "samples": 200,
+          "color_index": 5
+        },
+        "userLabel": "Rim circle (RANSAC)"
+      }
+    },
+    {
+      "id": "crater_disp",
+      "type": "output_display",
+      "position": {
+        "x": 4230,
+        "y": 370
+      },
+      "data": {
+        "label": "Display",
+        "params": {
+          "color_index": 5
+        },
+        "userLabel": "Fitted rim"
+      }
+    },
+    {
+      "id": "crater_numbers",
+      "type": "data_inspector",
+      "position": {
+        "x": 3960,
+        "y": 370
+      },
+      "data": {
+        "label": "Inspector",
+        "params": {
+          "color_index": 5
+        },
+        "userLabel": "Circle cx, cy, r (px)"
+      }
     }
   ],
   "edges": [
@@ -644,6 +804,62 @@
       "source": "intuition",
       "target": "summary",
       "sourceHandle": "dict__stats",
+      "targetHandle": "any__data"
+    },
+    {
+      "id": "e22",
+      "source": "img",
+      "target": "crater_crop",
+      "sourceHandle": "image__main",
+      "targetHandle": "image__image"
+    },
+    {
+      "id": "e23",
+      "source": "crater_crop",
+      "target": "crater_blur",
+      "sourceHandle": "image__main",
+      "targetHandle": "image__main"
+    },
+    {
+      "id": "e24",
+      "source": "crater_blur",
+      "target": "crater_edges",
+      "sourceHandle": "image__main",
+      "targetHandle": "image__image"
+    },
+    {
+      "id": "e25",
+      "source": "crater_edges",
+      "target": "crater_edge_mask",
+      "sourceHandle": "image__main",
+      "targetHandle": "image__image"
+    },
+    {
+      "id": "e26",
+      "source": "crater_edge_mask",
+      "target": "crater_fit",
+      "sourceHandle": "mask__mask",
+      "targetHandle": "mask__mask"
+    },
+    {
+      "id": "e27",
+      "source": "crater_crop",
+      "target": "crater_fit",
+      "sourceHandle": "image__main",
+      "targetHandle": "image__image"
+    },
+    {
+      "id": "e28",
+      "source": "crater_fit",
+      "target": "crater_disp",
+      "sourceHandle": "image__main",
+      "targetHandle": "image__main"
+    },
+    {
+      "id": "e29",
+      "source": "crater_fit",
+      "target": "crater_numbers",
+      "sourceHandle": "list__coeffs",
       "targetHandle": "any__data"
     }
   ],
