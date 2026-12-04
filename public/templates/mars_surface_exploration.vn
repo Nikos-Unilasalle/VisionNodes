@@ -1,0 +1,624 @@
+{
+  "nodes": [
+    {
+      "id": "frame-1",
+      "type": "canvas_frame",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "style": {
+        "width": 600,
+        "height": 690,
+        "zIndex": -1
+      },
+      "data": {
+        "label": "Frame",
+        "params": {
+          "title": "1 — Image orbitale",
+          "color_index": 0
+        }
+      },
+      "width": 600,
+      "height": 690
+    },
+    {
+      "id": "frame-2",
+      "type": "canvas_frame",
+      "position": {
+        "x": 680,
+        "y": 0
+      },
+      "style": {
+        "width": 1140,
+        "height": 690,
+        "zIndex": -1
+      },
+      "data": {
+        "label": "Frame",
+        "params": {
+          "title": "2 — Dépôt sombre (albédo)",
+          "color_index": 1
+        }
+      },
+      "width": 1140,
+      "height": 690
+    },
+    {
+      "id": "frame-3",
+      "type": "canvas_frame",
+      "position": {
+        "x": 1900,
+        "y": 0
+      },
+      "style": {
+        "width": 1140,
+        "height": 690,
+        "zIndex": -1
+      },
+      "data": {
+        "label": "Frame",
+        "params": {
+          "title": "3 — Rugosité du terrain",
+          "color_index": 2
+        }
+      },
+      "width": 1140,
+      "height": 690
+    },
+    {
+      "id": "frame-4",
+      "type": "canvas_frame",
+      "position": {
+        "x": 680,
+        "y": 770
+      },
+      "style": {
+        "width": 870,
+        "height": 690,
+        "zIndex": -1
+      },
+      "data": {
+        "label": "Frame",
+        "params": {
+          "title": "4 — Coupe à travers les failles",
+          "color_index": 3
+        }
+      },
+      "width": 870,
+      "height": 690
+    },
+    {
+      "id": "frame-5",
+      "type": "canvas_frame",
+      "position": {
+        "x": 1630,
+        "y": 770
+      },
+      "style": {
+        "width": 1410,
+        "height": 690,
+        "zIndex": -1
+      },
+      "data": {
+        "label": "Frame",
+        "params": {
+          "title": "5 — Intuition : le dépôt sombre est-il plus lisse ?",
+          "color_index": 4
+        }
+      },
+      "width": 1410,
+      "height": 690
+    },
+    {
+      "id": "note-intro",
+      "type": "canvas_note",
+      "position": {
+        "x": 0,
+        "y": 770
+      },
+      "style": {
+        "width": 600,
+        "height": 690
+      },
+      "data": {
+        "label": "Note",
+        "id": "note-intro",
+        "params": {
+          "text": "DÉMO — Explorer une surface martienne\n\nUne seule image orbitale, aucune ligne de code au départ.\n1. On isole le dépôt sombre (albédo).\n2. On cartographie la rugosité du relief.\n3. On trace une coupe à travers les failles.\n4. Intuition : le dépôt sombre nappe-t-il le relief ?\n   → un nœud compare la rugosité dedans / dehors.\n\nTout paramètre est modifiable en direct.",
+          "bg_color": "#fef3c7",
+          "text_color": "#78350f"
+        }
+      },
+      "width": 600,
+      "height": 690
+    },
+    {
+      "id": "note-intuition",
+      "type": "canvas_note",
+      "position": {
+        "x": 1660,
+        "y": 1190
+      },
+      "style": {
+        "width": 250,
+        "height": 260
+      },
+      "data": {
+        "label": "Note",
+        "id": "note-intuition",
+        "params": {
+          "text": "Lecture : rugosité médiane plus faible dans le dépôt sombre\n→ matériau jeune qui recouvre le relief ?\n\nPistes à tester en direct : changer la fenêtre de rugosité,\nle seuil du masque, ou déplacer la coupe.\nHistogramme « surroundings » bimodal : plaines lisses + buttes\n→ prochaine question à creuser.",
+          "bg_color": "#dcfce7",
+          "text_color": "#14532d"
+        }
+      },
+      "width": 250,
+      "height": 260
+    },
+    {
+      "id": "img",
+      "type": "input_image",
+      "position": {
+        "x": 30,
+        "y": 70
+      },
+      "data": {
+        "label": "Image File",
+        "params": {
+          "path": "samples/mars_fossae.jpg",
+          "color_index": 0
+        },
+        "userLabel": "Mars mosaic"
+      }
+    },
+    {
+      "id": "gray",
+      "type": "filter_gray",
+      "position": {
+        "x": 300,
+        "y": 70
+      },
+      "data": {
+        "label": "Grayscale",
+        "params": {
+          "color_index": 0
+        }
+      }
+    },
+    {
+      "id": "albedo",
+      "type": "filter_blur",
+      "position": {
+        "x": 710,
+        "y": 70
+      },
+      "data": {
+        "label": "Blur",
+        "params": {
+          "method": 0,
+          "size": 101,
+          "sigma": 0,
+          "color_index": 1
+        },
+        "userLabel": "Large-scale albedo"
+      }
+    },
+    {
+      "id": "dark_thr",
+      "type": "feat_threshold_adv",
+      "position": {
+        "x": 980,
+        "y": 70
+      },
+      "data": {
+        "label": "Threshold (Advanced)",
+        "params": {
+          "mode": 3,
+          "color_index": 1
+        },
+        "userLabel": "Dark = Otsu Inv"
+      }
+    },
+    {
+      "id": "dark_clean",
+      "type": "mask_filter_area",
+      "position": {
+        "x": 1250,
+        "y": 70
+      },
+      "data": {
+        "label": "Mask Area Filter",
+        "params": {
+          "min_area_pct": 2.0,
+          "color_index": 1
+        },
+        "userLabel": "Keep large patches"
+      }
+    },
+    {
+      "id": "dark_tint",
+      "type": "draw_tint_mask",
+      "position": {
+        "x": 1520,
+        "y": 70
+      },
+      "data": {
+        "label": "Tint Mask",
+        "params": {
+          "color": "#00c8ff",
+          "alpha": 0.4,
+          "color_index": 1
+        },
+        "userLabel": "Dark deposit overlay"
+      }
+    },
+    {
+      "id": "disp_dark",
+      "type": "output_display",
+      "position": {
+        "x": 1520,
+        "y": 370
+      },
+      "data": {
+        "label": "Display",
+        "params": {
+          "color_index": 1
+        },
+        "userLabel": "Dark deposit"
+      }
+    },
+    {
+      "id": "denoise",
+      "type": "filter_blur",
+      "position": {
+        "x": 1930,
+        "y": 70
+      },
+      "data": {
+        "label": "Blur",
+        "params": {
+          "method": 0,
+          "size": 5,
+          "sigma": 0,
+          "color_index": 2
+        },
+        "userLabel": "Remove JPEG blocks"
+      }
+    },
+    {
+      "id": "relief",
+      "type": "filter_high_pass",
+      "position": {
+        "x": 2200,
+        "y": 70
+      },
+      "data": {
+        "label": "Filter: High Pass",
+        "params": {
+          "kernel_size": 31,
+          "gain": 1.0,
+          "bias": true,
+          "color_index": 2
+        },
+        "userLabel": "Relief only (no albedo)"
+      }
+    },
+    {
+      "id": "rough",
+      "type": "filter_local_stats",
+      "position": {
+        "x": 2470,
+        "y": 70
+      },
+      "data": {
+        "label": "Local Statistics",
+        "params": {
+          "statistic": 1,
+          "window": 41,
+          "color_index": 2
+        },
+        "userLabel": "Roughness (local std)"
+      }
+    },
+    {
+      "id": "rough_cmap",
+      "type": "sci_colormap",
+      "position": {
+        "x": 2740,
+        "y": 70
+      },
+      "data": {
+        "label": "Colormap",
+        "params": {
+          "colormap": 2,
+          "color_index": 2
+        },
+        "userLabel": "Roughness map"
+      }
+    },
+    {
+      "id": "disp_rough",
+      "type": "output_display",
+      "position": {
+        "x": 2740,
+        "y": 370
+      },
+      "data": {
+        "label": "Display",
+        "params": {
+          "color_index": 2
+        },
+        "userLabel": "Roughness"
+      }
+    },
+    {
+      "id": "profile",
+      "type": "sci_line_profile",
+      "position": {
+        "x": 710,
+        "y": 840
+      },
+      "data": {
+        "label": "Line Profile",
+        "params": {
+          "x1": 35.0,
+          "y1": 22.0,
+          "x2": 72.0,
+          "y2": 62.0,
+          "samples": 400,
+          "line_width": 9,
+          "color_index": 3
+        },
+        "userLabel": "Transect across fossae"
+      }
+    },
+    {
+      "id": "disp_profile",
+      "type": "output_display",
+      "position": {
+        "x": 980,
+        "y": 840
+      },
+      "data": {
+        "label": "Display",
+        "params": {
+          "color_index": 3
+        },
+        "userLabel": "Transect"
+      }
+    },
+    {
+      "id": "disp_chart",
+      "type": "output_display",
+      "position": {
+        "x": 980,
+        "y": 1140
+      },
+      "data": {
+        "label": "Display",
+        "params": {
+          "color_index": 3
+        },
+        "userLabel": "Brightness profile"
+      }
+    },
+    {
+      "id": "intuition",
+      "type": "sci_zone_sampler",
+      "position": {
+        "x": 1660,
+        "y": 840
+      },
+      "data": {
+        "label": "Zone Value Sampler",
+        "params": {
+          "zone_names": "dark_deposit,surroundings",
+          "samples_per_zone": 20000,
+          "seed": 0,
+          "layout": "Wide",
+          "color_index": 4
+        },
+        "userLabel": "Roughness: dark vs surroundings"
+      }
+    },
+    {
+      "id": "summary",
+      "type": "data_inspector",
+      "position": {
+        "x": 1930,
+        "y": 1140
+      },
+      "data": {
+        "label": "Inspector",
+        "params": {
+          "color_index": 4
+        },
+        "userLabel": "Key numbers"
+      }
+    },
+    {
+      "id": "plot_box",
+      "type": "df_plot",
+      "position": {
+        "x": 1930,
+        "y": 840
+      },
+      "data": {
+        "label": "DataFrame Plot",
+        "params": {
+          "chart_type": 4,
+          "y_cols": "dark_deposit,surroundings",
+          "title": "Roughness by zone",
+          "colormap": 2,
+          "color_index": 4
+        },
+        "userLabel": "Roughness by zone (box)"
+      }
+    },
+    {
+      "id": "plot_hist",
+      "type": "df_plot",
+      "position": {
+        "x": 2470,
+        "y": 840
+      },
+      "data": {
+        "label": "DataFrame Plot",
+        "params": {
+          "chart_type": 3,
+          "y_cols": "dark_deposit,surroundings",
+          "bins": 60,
+          "title": "Roughness distribution (equal samples per zone)",
+          "alpha": 0.6,
+          "colormap": 2,
+          "color_index": 4
+        },
+        "userLabel": "Roughness distributions"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "img",
+      "target": "gray",
+      "sourceHandle": "image__main",
+      "targetHandle": "image__image"
+    },
+    {
+      "id": "e2",
+      "source": "gray",
+      "target": "albedo",
+      "sourceHandle": "image__main",
+      "targetHandle": "image__main"
+    },
+    {
+      "id": "e3",
+      "source": "albedo",
+      "target": "dark_thr",
+      "sourceHandle": "image__main",
+      "targetHandle": "image__image"
+    },
+    {
+      "id": "e4",
+      "source": "dark_thr",
+      "target": "dark_clean",
+      "sourceHandle": "mask__mask",
+      "targetHandle": "mask__mask"
+    },
+    {
+      "id": "e5",
+      "source": "img",
+      "target": "dark_tint",
+      "sourceHandle": "image__main",
+      "targetHandle": "image__image"
+    },
+    {
+      "id": "e6",
+      "source": "dark_clean",
+      "target": "dark_tint",
+      "sourceHandle": "mask__mask",
+      "targetHandle": "mask__mask"
+    },
+    {
+      "id": "e7",
+      "source": "dark_tint",
+      "target": "disp_dark",
+      "sourceHandle": "image__main",
+      "targetHandle": "image__main"
+    },
+    {
+      "id": "e8",
+      "source": "gray",
+      "target": "denoise",
+      "sourceHandle": "image__main",
+      "targetHandle": "image__main"
+    },
+    {
+      "id": "e9",
+      "source": "denoise",
+      "target": "relief",
+      "sourceHandle": "image__main",
+      "targetHandle": "image__image"
+    },
+    {
+      "id": "e10",
+      "source": "relief",
+      "target": "rough",
+      "sourceHandle": "image__main",
+      "targetHandle": "image__image"
+    },
+    {
+      "id": "e11",
+      "source": "rough",
+      "target": "rough_cmap",
+      "sourceHandle": "any__raw",
+      "targetHandle": "any__image"
+    },
+    {
+      "id": "e12",
+      "source": "rough_cmap",
+      "target": "disp_rough",
+      "sourceHandle": "image__main",
+      "targetHandle": "image__main"
+    },
+    {
+      "id": "e13",
+      "source": "img",
+      "target": "profile",
+      "sourceHandle": "image__main",
+      "targetHandle": "any__image"
+    },
+    {
+      "id": "e14",
+      "source": "profile",
+      "target": "disp_profile",
+      "sourceHandle": "image__main",
+      "targetHandle": "image__main"
+    },
+    {
+      "id": "e15",
+      "source": "profile",
+      "target": "disp_chart",
+      "sourceHandle": "image__chart",
+      "targetHandle": "image__main"
+    },
+    {
+      "id": "e16",
+      "source": "rough",
+      "target": "intuition",
+      "sourceHandle": "any__raw",
+      "targetHandle": "any__values"
+    },
+    {
+      "id": "e17",
+      "source": "dark_clean",
+      "target": "intuition",
+      "sourceHandle": "mask__mask",
+      "targetHandle": "mask__mask"
+    },
+    {
+      "id": "e18",
+      "source": "intuition",
+      "target": "plot_box",
+      "sourceHandle": "data__table",
+      "targetHandle": "data__table"
+    },
+    {
+      "id": "e19",
+      "source": "intuition",
+      "target": "plot_hist",
+      "sourceHandle": "data__table",
+      "targetHandle": "data__table"
+    },
+    {
+      "id": "e20",
+      "source": "intuition",
+      "target": "summary",
+      "sourceHandle": "dict__stats",
+      "targetHandle": "any__data"
+    }
+  ],
+  "ui": {}
+}

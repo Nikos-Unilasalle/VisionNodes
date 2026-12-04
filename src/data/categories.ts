@@ -255,6 +255,7 @@ export const CATEGORIES: Category[] = [
     { type: 'sci_region_props',       label: 'Region Properties',   description: 'Extracts shape properties from labeled regions (area, perimeter…).' },
     { type: 'sci_region_color_stats', label: 'Region Color Stats',  description: 'Computes color statistics per segmented region.' },
     { type: 'feat_mask_stats',        label: 'Mask Statistics',     description: 'Computes area (px and %), center of gravity, and bounding box from a binary mask. Supports intensity-weighted centroid.' },
+    { type: 'sci_zone_sampler',       label: 'Zone Value Sampler',  description: 'Compares any value map (image channel or float map) between zones (mask in/out or label map): equal-size pixel samples per zone as a table, per-zone stats, median ratio.' },
     { type: 'sci_interactive_calibration', label: 'Visual Calibration', description: 'Calculates a calibration factor by drawing a line of known length.' },
     { type: 'sci_calibration',        label: 'Unit Calibration',    description: 'Converts pixel measurements into real-world units.' },
     { type: 'sci_visual_measure',     label: 'Ruler',               description: 'Interactive visual ruler with real-world calibration.' },
