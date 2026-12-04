@@ -133,7 +133,21 @@ export const InputMovieNode = memo(({ selected, data }: any) => {
   };
 
   return (
-    <BaseNode title="Movie File" icon={Film} selected={selected} data={data} color="green" outputs={[{id: 'main', color: 'image'}, {id: 'frame', label: 'Frame', color: 'scalar'}]}>
+    <BaseNode
+      title="Movie File"
+      icon={Film}
+      selected={selected}
+      data={data}
+      color="green"
+      outputs={[
+        {id: 'main', color: 'image'},
+        {id: 'frame', label: 'Frame', color: 'scalar'},
+        {id: 'total_frames', label: 'Total', color: 'scalar'},
+        {id: 'fps', label: 'FPS', color: 'scalar'},
+        {id: 'time_s', label: 'Time (s)', color: 'scalar'},
+        {id: 'ended', label: 'Ended', color: 'boolean'},
+      ]}
+    >
       <div className="p-4 space-y-4" onClick={handleBrowse} onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
         {nd?.preview && (
           <div className="relative group/preview rounded-2xl overflow-hidden border border-white/5 bg-black/10 shadow-inner">

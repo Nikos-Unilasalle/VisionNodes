@@ -1,0 +1,731 @@
+{
+  "nodes": [
+    {
+      "id": "frame-load",
+      "type": "canvas_frame",
+      "position": { "x": -40, "y": 40 },
+      "style": { "width": 360, "height": 760, "zIndex": -1 },
+      "data": {
+        "label": "Frame",
+        "params": {
+          "collapsed": false,
+          "savedHeight": 760,
+          "color_index": 2,
+          "title": "1. Chargement CSV (Phase 1) & .srt"
+        }
+      },
+      "width": 360,
+      "height": 760
+    },
+    {
+      "id": "frame-raw-graphs",
+      "type": "canvas_frame",
+      "position": { "x": 360, "y": -440 },
+      "style": { "width": 1680, "height": 440, "zIndex": -1 },
+      "data": {
+        "label": "Frame",
+        "params": {
+          "collapsed": false,
+          "savedHeight": 440,
+          "color_index": 1,
+          "title": "2. Graphiques Regard & Amplitudes Extrêmes (Immédiats dès chargement CSV)"
+        }
+      },
+      "width": 1680,
+      "height": 440
+    },
+    {
+      "id": "frame-agg",
+      "type": "canvas_frame",
+      "position": { "x": 360, "y": 40 },
+      "style": { "width": 1160, "height": 940, "zIndex": -1 },
+      "data": {
+        "label": "Frame",
+        "params": {
+          "collapsed": false,
+          "savedHeight": 940,
+          "color_index": 4,
+          "title": "3. Agrégation par Segment SRT + Détection des Signaux Faibles"
+        }
+      },
+      "width": 1160,
+      "height": 940
+    },
+    {
+      "id": "frame-llm",
+      "type": "canvas_frame",
+      "position": { "x": 1560, "y": 40 },
+      "style": { "width": 1620, "height": 960, "zIndex": -1 },
+      "data": {
+        "label": "Frame",
+        "params": {
+          "collapsed": false,
+          "savedHeight": 960,
+          "color_index": 3,
+          "title": "4. Analyse LLM Offline, Cartes de Chaleur (Col %), Flux 9 Directions ↔ Discours & Exports"
+        }
+      },
+      "width": 1620,
+      "height": 960
+    },
+    {
+      "id": "note-guide",
+      "type": "canvas_note",
+      "position": { "x": -40, "y": -230 },
+      "style": { "width": 360, "height": 230 },
+      "data": {
+        "label": "Phase 2 — Analyse & Signaux Faibles",
+        "params": {
+          "color_index": 0,
+          "text": "PHASE 2 : ANALYSE LLM OFFLINE, SIGNAUX FAIBLES & GRAPHIQUES\n1. CSV Reader charge exports/gaze_frames.csv (produit par la Phase 1).\n2. Sélectionnez le même fichier .srt dans Subtitles (.srt).\n3. Les graphiques immédiats affichent la Carte de Chaleur 2D, les directions et la distribution des amplitudes.\n4. La branche Signaux Faibles extrait pour chaque réplique le pic singulier TF-IDF (rare_gaze) et l'amplitude max (peak_angle_deg).\n5. Cliquez sur Run dans LLM Non-Verbal Analyzer : le LLM relie directions dominantes ET signaux faibles au type de discours, puis alimente la Carte de Chaleur des Signaux Faibles."
+        }
+      },
+      "width": 360,
+      "height": 230
+    },
+    {
+      "id": "csv-raw",
+      "type": "ml_csv_reader",
+      "position": { "x": -10, "y": 90 },
+      "data": {
+        "label": "CSV Reader (Phase 1)",
+        "params": {
+          "path": "exports/gaze_frames.csv",
+          "separator": 0,
+          "max_rows": 0,
+          "reload": 0,
+          "color_index": 2
+        }
+      }
+    },
+    {
+      "id": "src-srt",
+      "type": "input_text_file",
+      "position": { "x": -10, "y": 340 },
+      "data": {
+        "label": "Subtitles (.srt)",
+        "params": {
+          "path": "",
+          "encoding": 0,
+          "time_offset": 0.0,
+          "strip_html": true,
+          "reload": 0,
+          "color_index": 2
+        }
+      }
+    },
+    {
+      "id": "flt-speaking",
+      "type": "ml_df_filter",
+      "position": { "x": -10, "y": 490 },
+      "data": {
+        "label": "Filter (segment_id >= 0)",
+        "params": {
+          "enabled": true,
+          "column": "segment_id",
+          "operator": 4,
+          "value": "0",
+          "dropna": false,
+          "color_index": 2
+        }
+      }
+    },
+    {
+      "id": "col-amp",
+      "type": "df_new_col",
+      "position": { "x": -10, "y": 650 },
+      "data": {
+        "label": "Amplitude Angulaire (°)",
+        "params": {
+          "name": "gaze_amp_deg",
+          "expr": "np.hypot(df['yaw_deg'], df['pitch_deg']).round(2)",
+          "color_index": 2
+        }
+      }
+    },
+    {
+      "id": "plot-heatmap-2d",
+      "type": "df_plot",
+      "position": { "x": 390, "y": -380 },
+      "style": { "width": 320, "height": 340 },
+      "width": 320,
+      "height": 340,
+      "data": {
+        "label": "Carte de Chaleur 2D (Regard)",
+        "params": {
+          "chart_type": 7,
+          "x_col": "yaw_deg",
+          "y_cols": "pitch_deg",
+          "grid_bins": 32,
+          "smooth_sigma": 1.5,
+          "colormap": 7,
+          "alpha": 0.9,
+          "title": "Carte de Chaleur 2D du Regard (Yaw × Pitch)",
+          "grid": true,
+          "legend": false,
+          "color_index": 1
+        }
+      }
+    },
+    {
+      "id": "plot-dir-bar",
+      "type": "df_plot",
+      "position": { "x": 730, "y": -380 },
+      "style": { "width": 310, "height": 340 },
+      "width": 310,
+      "height": 340,
+      "data": {
+        "label": "Barres — 8 Directions",
+        "params": {
+          "chart_type": 1,
+          "x_col": "direction",
+          "y_cols": "__count__",
+          "horizontal": false,
+          "colormap": 0,
+          "alpha": 0.85,
+          "title": "Fréquence des Directions du Regard",
+          "grid": true,
+          "legend": false,
+          "color_index": 1
+        }
+      }
+    },
+    {
+      "id": "plot-timeline",
+      "type": "df_plot",
+      "position": { "x": 1060, "y": -380 },
+      "style": { "width": 310, "height": 340 },
+      "width": 310,
+      "height": 340,
+      "data": {
+        "label": "Série Temporelle Yaw/Pitch",
+        "params": {
+          "chart_type": 0,
+          "x_col": "time_s",
+          "y_cols": "yaw_deg, pitch_deg",
+          "sort_x": true,
+          "colormap": 3,
+          "alpha": 0.85,
+          "title": "Évolution Temporelle du Regard (°)",
+          "grid": true,
+          "legend": true,
+          "color_index": 1
+        }
+      }
+    },
+    {
+      "id": "plot-scatter",
+      "type": "ml_scatter_plot",
+      "position": { "x": 1390, "y": -380 },
+      "style": { "width": 300, "height": 340 },
+      "width": 300,
+      "height": 340,
+      "data": {
+        "label": "Nuage Yaw × Pitch (8 Dir)",
+        "params": {
+          "x_col": "yaw_deg",
+          "y_col": "pitch_deg",
+          "hue_col": "direction",
+          "colormap": 0,
+          "alpha": 0.75,
+          "dot_size": 30,
+          "regression": false,
+          "grid": true,
+          "color_index": 1
+        }
+      }
+    },
+    {
+      "id": "plot-amp-hist",
+      "type": "ml_histogram",
+      "position": { "x": 1710, "y": -380 },
+      "style": { "width": 300, "height": 340 },
+      "width": 300,
+      "height": 340,
+      "data": {
+        "label": "Queue des Amplitudes (°)",
+        "params": {
+          "column": "gaze_amp_deg",
+          "hue_col": "direction",
+          "bins": 25,
+          "kde": true,
+          "density": false,
+          "colormap": 0,
+          "grid": true,
+          "color_index": 1
+        }
+      }
+    },
+    {
+      "id": "grp-mode",
+      "type": "df_groupby",
+      "position": { "x": 390, "y": 80 },
+      "data": {
+        "label": "GroupBy Mode (Dominante)",
+        "params": {
+          "by": "segment_id",
+          "agg": 8,
+          "cols": "direction",
+          "reset_index": true,
+          "color_index": 4
+        }
+      }
+    },
+    {
+      "id": "ren-mode",
+      "type": "df_rename",
+      "position": { "x": 650, "y": 80 },
+      "data": {
+        "label": "Rename Dominant",
+        "params": {
+          "map": "direction:dominant_gaze",
+          "strip_spaces": false,
+          "color_index": 4
+        }
+      }
+    },
+    {
+      "id": "grp-rare",
+      "type": "df_groupby",
+      "position": { "x": 390, "y": 260 },
+      "data": {
+        "label": "GroupBy Signal Faible (TF-IDF)",
+        "params": {
+          "by": "segment_id",
+          "agg": 14,
+          "cols": "direction",
+          "reset_index": true,
+          "color_index": 4
+        }
+      }
+    },
+    {
+      "id": "ren-rare",
+      "type": "df_rename",
+      "position": { "x": 650, "y": 260 },
+      "data": {
+          "label": "Rename Signal Faible",
+        "params": {
+          "map": "direction:rare_gaze",
+          "strip_spaces": false,
+          "color_index": 4
+        }
+      }
+    },
+    {
+      "id": "grp-peak-amp",
+      "type": "df_groupby",
+      "position": { "x": 390, "y": 440 },
+      "data": {
+        "label": "GroupBy Amplitude Pic (°)",
+        "params": {
+          "by": "segment_id",
+          "agg": 4,
+          "cols": "gaze_amp_deg",
+          "reset_index": true,
+          "color_index": 4
+        }
+      }
+    },
+    {
+      "id": "ren-peak-amp",
+      "type": "df_rename",
+      "position": { "x": 650, "y": 440 },
+      "data": {
+        "label": "Rename Peak Angle",
+        "params": {
+          "map": "gaze_amp_deg:peak_angle_deg",
+          "strip_spaces": false,
+          "color_index": 4
+        }
+      }
+    },
+    {
+      "id": "grp-trans",
+      "type": "df_groupby",
+      "position": { "x": 390, "y": 620 },
+      "data": {
+        "label": "GroupBy Transitions",
+        "params": {
+          "by": "segment_id",
+          "agg": 10,
+          "cols": "direction",
+          "reset_index": true,
+          "color_index": 4
+        }
+      }
+    },
+    {
+      "id": "ren-trans",
+      "type": "df_rename",
+      "position": { "x": 650, "y": 620 },
+      "data": {
+        "label": "Rename Transitions",
+        "params": {
+          "map": "direction:gaze_transitions",
+          "strip_spaces": false,
+          "color_index": 4
+        }
+      }
+    },
+    {
+      "id": "grp-dist",
+      "type": "df_groupby",
+      "position": { "x": 390, "y": 800 },
+      "data": {
+        "label": "GroupBy Distribution",
+        "params": {
+          "by": "segment_id",
+          "agg": 9,
+          "cols": "direction",
+          "reset_index": true,
+          "color_index": 4
+        }
+      }
+    },
+    {
+      "id": "ren-dist",
+      "type": "df_rename",
+      "position": { "x": 650, "y": 800 },
+      "data": {
+        "label": "Rename Distribution",
+        "params": {
+          "map": "direction:gaze_distribution",
+          "strip_spaces": false,
+          "color_index": 4
+        }
+      }
+    },
+    {
+      "id": "merge-gaze-1",
+      "type": "df_merge",
+      "position": { "x": 910, "y": 150 },
+      "data": {
+        "label": "Merge Dom + Rare",
+        "params": {
+          "left_on": "segment_id",
+          "right_on": "segment_id",
+          "how": 0,
+          "color_index": 4
+        }
+      }
+    },
+    {
+      "id": "merge-gaze-2",
+      "type": "df_merge",
+      "position": { "x": 910, "y": 350 },
+      "data": {
+        "label": "Merge + Peak Amp",
+        "params": {
+          "left_on": "segment_id",
+          "right_on": "segment_id",
+          "how": 0,
+          "color_index": 4
+        }
+      }
+    },
+    {
+      "id": "merge-gaze-3",
+      "type": "df_merge",
+      "position": { "x": 910, "y": 550 },
+      "data": {
+        "label": "Merge + Transitions",
+        "params": {
+          "left_on": "segment_id",
+          "right_on": "segment_id",
+          "how": 0,
+          "color_index": 4
+        }
+      }
+    },
+    {
+      "id": "merge-gaze-4",
+      "type": "df_merge",
+      "position": { "x": 910, "y": 750 },
+      "data": {
+        "label": "Merge Gaze Complet",
+        "params": {
+          "left_on": "segment_id",
+          "right_on": "segment_id",
+          "how": 0,
+          "color_index": 4
+        }
+      }
+    },
+    {
+      "id": "merge-srt",
+      "type": "df_merge",
+      "position": { "x": 1190, "y": 360 },
+      "data": {
+        "label": "Merge SRT × Gaze",
+        "params": {
+          "left_on": "segment_id",
+          "right_on": "segment_id",
+          "how": 0,
+          "color_index": 4
+        }
+      }
+    },
+    {
+      "id": "col-weak-flag",
+      "type": "df_new_col",
+      "position": { "x": 1190, "y": 550 },
+      "data": {
+        "label": "Flag Signal Faible",
+        "params": {
+          "name": "has_weak_signal",
+          "expr": "(df['rare_gaze'] != df['dominant_gaze']).astype(str)",
+          "color_index": 4
+        }
+      }
+    },
+    {
+      "id": "plot-peak-scatter",
+      "type": "ml_scatter_plot",
+      "position": { "x": 1190, "y": 720 },
+      "style": { "width": 300, "height": 240 },
+      "width": 300,
+      "height": 240,
+      "data": {
+        "label": "Pics Singuliers par Segment",
+        "params": {
+          "x_col": "segment_id",
+          "y_col": "peak_angle_deg",
+          "hue_col": "rare_gaze",
+          "colormap": 0,
+          "alpha": 0.85,
+          "dot_size": 55,
+          "regression": false,
+          "grid": true,
+          "color_index": 4
+        }
+      }
+    },
+    {
+      "id": "llm-analyze",
+      "type": "llm_inference",
+      "position": { "x": 1590, "y": 240 },
+      "style": { "width": 310 },
+      "width": 310,
+      "data": {
+        "label": "LLM Non-Verbal Analyzer",
+        "params": {
+          "provider": 0,
+          "model": "gemma4:e4b",
+          "api_key": "",
+          "base_url": "",
+          "system_prompt": "Tu es un expert en communication non verbale et analyse du discours. Pour chaque segment sous-titré, analyse à la fois la direction dominante ET les signaux faibles (coups d'œil rares et pics singuliers de forte amplitude) pour qualifier le type de discours (opinion, souvenir_visuel, souvenir_auditif, construction_imaginaire, hesitation, dialogue_interne, affirmation_directe, emotion). Réponds uniquement en JSON valide.",
+          "user_prompt": "Analyse ce segment ({start_s}s -> {end_s}s).\nSous-titre : {text}\nDirection dominante : {dominant_gaze}\nSignal faible (pic singulier rare) : {rare_gaze} (présent={has_weak_signal}, amplitude max={peak_angle_deg}°)\nSéquence du regard : {gaze_transitions}\nRépartition : {gaze_distribution}\n\nRetourne un JSON : {\"speech_type\": \"...\", \"gaze_speech_link\": \"...\", \"weak_signal_meaning\": \"...\", \"confidence\": 0.0}",
+          "json_mode": true,
+          "thinking": false,
+          "table_mode": 1,
+          "context_window": 2,
+          "output_col": "llm_output",
+          "max_rows": 0,
+          "temperature": 0.2,
+          "max_tokens": 512,
+          "timeout": 90,
+          "color_index": 3
+        }
+      }
+    },
+    {
+      "id": "plot-heatmap-matrix",
+      "type": "df_plot",
+      "position": { "x": 1960, "y": 60 },
+      "style": { "width": 360, "height": 280 },
+      "width": 360,
+      "height": 280,
+      "data": {
+        "label": "Heatmap Dominante × Discours",
+        "params": {
+          "chart_type": 8,
+          "x_col": "speech_type",
+          "y_cols": "dominant_gaze",
+          "y_categories": "Centre, Haut, Haut-Droite, Droite, Bas-Droite, Bas, Bas-Gauche, Gauche, Haut-Gauche",
+          "matrix_norm": 2,
+          "matrix_annot": true,
+          "colormap": 9,
+          "alpha": 0.92,
+          "title": "Heatmap : 9 Directions × Discours (% par Discours)",
+          "legend": false,
+          "color_index": 3
+        }
+      }
+    },
+    {
+      "id": "plot-heatmap-weak",
+      "type": "df_plot",
+      "position": { "x": 1960, "y": 360 },
+      "style": { "width": 360, "height": 280 },
+      "width": 360,
+      "height": 280,
+      "data": {
+        "label": "Heatmap Signaux Faibles × Discours",
+        "params": {
+          "chart_type": 8,
+          "x_col": "speech_type",
+          "y_cols": "rare_gaze",
+          "y_categories": "Centre, Haut, Haut-Droite, Droite, Bas-Droite, Bas, Bas-Gauche, Gauche, Haut-Gauche",
+          "matrix_norm": 2,
+          "matrix_annot": true,
+          "colormap": 8,
+          "alpha": 0.92,
+          "title": "Heatmap Signaux Faibles : 9 Dir × Discours (% par Discours)",
+          "legend": false,
+          "color_index": 3
+        }
+      }
+    },
+    {
+      "id": "plot-bipartite-gaze-speech",
+      "type": "df_plot",
+      "position": { "x": 2360, "y": 60 },
+      "style": { "width": 480, "height": 420 },
+      "width": 480,
+      "height": 420,
+      "data": {
+        "label": "9 Directions ↔ Types de Discours",
+        "params": {
+          "chart_type": 9,
+          "x_col": "speech_type",
+          "y_cols": "dominant_gaze",
+          "y_categories": "Centre, Haut, Haut-Droite, Droite, Bas-Droite, Bas, Bas-Gauche, Gauche, Haut-Gauche",
+          "colormap": 0,
+          "alpha": 0.92,
+          "title": "Direction Majoritaire par Type de Discours (9 Dir ↔ Discours)",
+          "legend": false,
+          "color_index": 3
+        }
+      }
+    },
+    {
+      "id": "plot-speech-bar",
+      "type": "df_plot",
+      "position": { "x": 1960, "y": 660 },
+      "style": { "width": 360, "height": 280 },
+      "width": 360,
+      "height": 280,
+      "data": {
+        "label": "Barres — Types de Discours",
+        "params": {
+          "chart_type": 1,
+          "x_col": "speech_type",
+          "y_cols": "__count__",
+          "horizontal": true,
+          "colormap": 2,
+          "alpha": 0.85,
+          "title": "Répartition des Types de Discours",
+          "grid": true,
+          "legend": false,
+          "color_index": 3
+        }
+      }
+    },
+    {
+      "id": "plot-rare-bar",
+      "type": "df_plot",
+      "position": { "x": 2370, "y": 660 },
+      "style": { "width": 360, "height": 280 },
+      "width": 360,
+      "height": 280,
+      "data": {
+        "label": "Barres — Pics Singuliers Rares",
+        "params": {
+          "chart_type": 1,
+          "x_col": "rare_gaze",
+          "y_cols": "__count__",
+          "horizontal": true,
+          "colormap": 4,
+          "alpha": 0.85,
+          "title": "Fréquence des Signaux Faibles (rare_gaze)",
+          "grid": true,
+          "legend": false,
+          "color_index": 3
+        }
+      }
+    },
+    {
+      "id": "export-csv",
+      "type": "df_export",
+      "position": { "x": 2890, "y": 110 },
+      "data": {
+        "label": "Export Résultats (.csv)",
+        "params": {
+          "path": "exports/analyse_non_verbale_finale.csv",
+          "format": 0,
+          "separator": ",",
+          "index": false,
+          "color_index": 3
+        }
+      }
+    },
+    {
+      "id": "export-json",
+      "type": "output_text_export",
+      "position": { "x": 2890, "y": 310 },
+      "data": {
+        "label": "Export Rapport (.json)",
+        "params": {
+          "path": "exports",
+          "filename": "analyse_non_verbale_finale",
+          "format": 2,
+          "auto_timestamp": true,
+          "append": false,
+          "color_index": 3
+        }
+      }
+    },
+    {
+      "id": "insp-result",
+      "type": "data_inspector",
+      "position": { "x": 2890, "y": 480 },
+      "data": {
+        "label": "Aperçu JSON LLM",
+        "params": {
+          "color_index": 3
+        }
+      }
+    }
+  ],
+  "edges": [
+    { "id": "e-csv-flt",        "source": "csv-raw",       "sourceHandle": "data__table",     "target": "flt-speaking",        "targetHandle": "data__table" },
+    { "id": "e-flt-amp",        "source": "flt-speaking",  "sourceHandle": "data__table",     "target": "col-amp",             "targetHandle": "data__table" },
+    { "id": "e-csv-hmap2d",     "source": "csv-raw",       "sourceHandle": "data__table",     "target": "plot-heatmap-2d",     "targetHandle": "data__table" },
+    { "id": "e-csv-dirbar",     "source": "csv-raw",       "sourceHandle": "data__table",     "target": "plot-dir-bar",        "targetHandle": "data__table" },
+    { "id": "e-csv-timeline",   "source": "csv-raw",       "sourceHandle": "data__table",     "target": "plot-timeline",       "targetHandle": "data__table" },
+    { "id": "e-csv-scatter",    "source": "csv-raw",       "sourceHandle": "data__table",     "target": "plot-scatter",        "targetHandle": "data__table" },
+    { "id": "e-amp-hist",       "source": "col-amp",       "sourceHandle": "data__table",     "target": "plot-amp-hist",       "targetHandle": "data__table" },
+    { "id": "e-amp-gmode",      "source": "col-amp",       "sourceHandle": "data__table",     "target": "grp-mode",            "targetHandle": "data__table" },
+    { "id": "e-gmode-ren",      "source": "grp-mode",      "sourceHandle": "data__table",     "target": "ren-mode",            "targetHandle": "data__table" },
+    { "id": "e-amp-grare",      "source": "col-amp",       "sourceHandle": "data__table",     "target": "grp-rare",            "targetHandle": "data__table" },
+    { "id": "e-grare-ren",      "source": "grp-rare",      "sourceHandle": "data__table",     "target": "ren-rare",            "targetHandle": "data__table" },
+    { "id": "e-amp-gpeak",      "source": "col-amp",       "sourceHandle": "data__table",     "target": "grp-peak-amp",        "targetHandle": "data__table" },
+    { "id": "e-gpeak-ren",      "source": "grp-peak-amp",  "sourceHandle": "data__table",     "target": "ren-peak-amp",        "targetHandle": "data__table" },
+    { "id": "e-amp-gtrans",     "source": "col-amp",       "sourceHandle": "data__table",     "target": "grp-trans",           "targetHandle": "data__table" },
+    { "id": "e-gtrans-ren",     "source": "grp-trans",     "sourceHandle": "data__table",     "target": "ren-trans",           "targetHandle": "data__table" },
+    { "id": "e-amp-gdist",      "source": "col-amp",       "sourceHandle": "data__table",     "target": "grp-dist",            "targetHandle": "data__table" },
+    { "id": "e-gdist-ren",      "source": "grp-dist",      "sourceHandle": "data__table",     "target": "ren-dist",            "targetHandle": "data__table" },
+    { "id": "e-ren1-mg1",       "source": "ren-mode",      "sourceHandle": "data__table",     "target": "merge-gaze-1",        "targetHandle": "data__left" },
+    { "id": "e-ren2-mg1",       "source": "ren-rare",      "sourceHandle": "data__table",     "target": "merge-gaze-1",        "targetHandle": "data__right" },
+    { "id": "e-mg1-mg2",        "source": "merge-gaze-1",  "sourceHandle": "data__table",     "target": "merge-gaze-2",        "targetHandle": "data__left" },
+    { "id": "e-ren3-mg2",       "source": "ren-peak-amp",  "sourceHandle": "data__table",     "target": "merge-gaze-2",        "targetHandle": "data__right" },
+    { "id": "e-mg2-mg3",        "source": "merge-gaze-2",  "sourceHandle": "data__table",     "target": "merge-gaze-3",        "targetHandle": "data__left" },
+    { "id": "e-ren4-mg3",       "source": "ren-trans",     "sourceHandle": "data__table",     "target": "merge-gaze-3",        "targetHandle": "data__right" },
+    { "id": "e-mg3-mg4",        "source": "merge-gaze-3",  "sourceHandle": "data__table",     "target": "merge-gaze-4",        "targetHandle": "data__left" },
+    { "id": "e-ren5-mg4",       "source": "ren-dist",      "sourceHandle": "data__table",     "target": "merge-gaze-4",        "targetHandle": "data__right" },
+    { "id": "e-srt-msrt",       "source": "src-srt",       "sourceHandle": "data__table",     "target": "merge-srt",           "targetHandle": "data__left" },
+    { "id": "e-mg4-msrt",       "source": "merge-gaze-4",  "sourceHandle": "data__table",     "target": "merge-srt",           "targetHandle": "data__right" },
+    { "id": "e-msrt-wflag",     "source": "merge-srt",     "sourceHandle": "data__table",     "target": "col-weak-flag",       "targetHandle": "data__table" },
+    { "id": "e-wflag-pscat",    "source": "col-weak-flag", "sourceHandle": "data__table",     "target": "plot-peak-scatter",   "targetHandle": "data__table" },
+    { "id": "e-wflag-llm",      "source": "col-weak-flag", "sourceHandle": "data__table",     "target": "llm-analyze",         "targetHandle": "data__table" },
+    { "id": "e-llm-hmat",       "source": "llm-analyze",   "sourceHandle": "data__table",     "target": "plot-heatmap-matrix",        "targetHandle": "data__table" },
+    { "id": "e-llm-hweak",      "source": "llm-analyze",   "sourceHandle": "data__table",     "target": "plot-heatmap-weak",          "targetHandle": "data__table" },
+    { "id": "e-llm-bip",        "source": "llm-analyze",   "sourceHandle": "data__table",     "target": "plot-bipartite-gaze-speech", "targetHandle": "data__table" },
+    { "id": "e-llm-sbar",       "source": "llm-analyze",   "sourceHandle": "data__table",     "target": "plot-speech-bar",     "targetHandle": "data__table" },
+    { "id": "e-llm-rbar",       "source": "llm-analyze",   "sourceHandle": "data__table",     "target": "plot-rare-bar",       "targetHandle": "data__table" },
+    { "id": "e-llm-csv",        "source": "llm-analyze",   "sourceHandle": "data__table",     "target": "export-csv",          "targetHandle": "data__table" },
+    { "id": "e-llm-json",       "source": "llm-analyze",   "sourceHandle": "string__text",    "target": "export-json",         "targetHandle": "any__text" },
+    { "id": "e-llm-insp",       "source": "llm-analyze",   "sourceHandle": "dict__json_data", "target": "insp-result",         "targetHandle": "any__data" }
+  ]
+}

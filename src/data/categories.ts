@@ -30,6 +30,7 @@ export const CATEGORIES: Category[] = [
     { type: 'input_folder_images', label: 'Folder Images', description: 'Iterates every image in a folder, one per tick — for batch processing hundreds of images through the same pipeline.' },
     { type: 'input_solid_color', label: 'Solid Color', description: 'Generates an image of a custom solid color.' },
     { type: 'plugin_audio_input', label: 'Audio File',  description: 'Loads an audio file (.wav, .mp3, .flac…).' },
+    { type: 'input_text_file', label: 'Text / Subtitle File', description: 'Loads a text or timed-subtitle file (.srt, .vtt, .txt, .md, .json) with optional time_s sync.' },
     { type: 'gen_canvas', label: 'Canvas', description: 'Procedural float32 image generator: solid, dot, noise, value noise, checkerboard, stripes, dots, gradients, rings.' },
   ]},
   { id: 'output', label: 'Output', icon: Maximize, section: 'generic', nodes: [
@@ -37,6 +38,7 @@ export const CATEGORIES: Category[] = [
     { type: 'output_movie',        label: 'Movie Export', description: 'Records the pipeline to an MP4 file.' },
     { type: 'util_compose',        label: 'Compose',      description: 'Combines two images: side-by-side, split view, blend, difference, or checkerboard.' },
     { type: 'output_save_frame',   label: 'Save Frame',   description: 'Saves an image to disk on trigger. Supports PNG, JPG, TIFF, BMP.' },
+    { type: 'output_text_export',  label: 'Text Export',  description: 'Saves text, dict, list, or DataFrame to .txt, .md, or .json on trigger.' },
   ]},
   { id: 'canvas', label: 'Canvas', icon: Layout, section: 'generic', nodes: [
     { type: 'canvas_note',    label: 'Note',         description: 'Sticky note (optional text input in Append or Replace mode). Double-click to edit.' },

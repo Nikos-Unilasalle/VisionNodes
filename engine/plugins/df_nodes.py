@@ -132,12 +132,13 @@ _FMT_LABELS = ['CSV', 'Excel (.xlsx)', 'JSON', 'Parquet']
     label='DF Export',
     category='DataFrame',
     icon='Save',
-    description="Save a DataFrame to CSV, Excel, JSON or Parquet. Trigger the Save button once to write the file. "
+    description="Save a DataFrame to CSV, Excel, JSON or Parquet. Trigger the Save button or wire a Trigger signal (bool / 0-1) to write the file. "
                 "Connect the Filename input to override the base name (e.g. from a Folder Images filename) — "
                 "the folder and extension from File Path are kept.",
     inputs=[
         {'id': 'table',    'color': 'data',   'label': 'DataFrame'},
         {'id': 'filename', 'color': 'string', 'label': 'Filename'},
+        {'id': 'trigger',  'color': 'any',    'label': 'Trigger (bool / 0-1)'},
     ],
     outputs=[],
     params=[
@@ -150,10 +151,24 @@ _FMT_LABELS = ['CSV', 'Excel (.xlsx)', 'JSON', 'Parquet']
     ]
 )
 class DfExportNode(NodeProcessor):
+    def __init__(self):
+        super().__init__()
+        self._prev_save = False
+        self._prev_trigger = False
+
     def process(self, inputs, params):
         if not _check_pd('DF Export'):
             return {}
-        if not int(params.get('save', 0)):
+        save_now = bool(int(params.get('save', 0) or 0))
+        save_edge = save_now and not self._prev_save
+        self._prev_save = save_now
+
+        trig_raw = inputs.get('trigger')
+        trig_now = (float(trig_raw) > 0.5) if isinstance(trig_raw, (int, float)) and not isinstance(trig_raw, bool) else bool(trig_raw)
+        trig_edge = trig_now and not self._prev_trigger
+        self._prev_trigger = trig_now
+
+        if not (save_edge or trig_edge):
             return {}
         df = inputs.get('table')
         if not isinstance(df, pd.DataFrame):
@@ -353,7 +368,92 @@ class DfSampleNode(NodeProcessor):
 
 # ─── DF GroupBy ───────────────────────────────────────────────────────────────
 
-_AGG_LABELS = ['mean', 'sum', 'count', 'min', 'max', 'std', 'median', 'nunique']
+_NUMERIC_AGGS = {'mean', 'sum', 'min', 'max', 'std', 'median'}
+_AGG_LABELS = [
+    'mean', 'sum', 'count', 'min', 'max', 'std', 'median', 'nunique',
+    'mode', 'distribution', 'transitions', 'concat', 'first', 'last',
+    'singular_peak', 'rarest',
+]
+
+
+def _build_rarity_stats(df, by: str, cols: list[str]) -> dict:
+    """Compute global category counts and group-document frequencies per column."""
+    stats = {}
+    n_total = max(len(df), 1)
+    n_groups = max(int(df[by].nunique(dropna=True)), 1)
+    for col in cols:
+        s = df[col].dropna().astype(str)
+        g_counts = s.value_counts().to_dict()
+        doc_freq = df.loc[s.index].groupby(s)[by].nunique().to_dict()
+        stats[col] = {
+            'global_counts': g_counts,
+            'doc_freq': doc_freq,
+            'n_total': n_total,
+            'n_groups': n_groups,
+        }
+    return stats
+
+
+def _agg_rarity(series, col_stats: dict, agg: str):
+    """Extract the rarest category or highest TF-IDF singular peak in a group."""
+    import math as _math
+
+    clean = series.dropna().astype(str)
+    if clean.empty:
+        return None
+    local_counts = clean.value_counts()
+    n_local = max(len(clean), 1)
+    g_counts = col_stats.get('global_counts', {})
+    doc_freq = col_stats.get('doc_freq', {})
+    n_total = col_stats.get('n_total', 1)
+    n_groups = col_stats.get('n_groups', 1)
+
+    if agg == 'rarest':
+        return min(
+            local_counts.index,
+            key=lambda c: (g_counts.get(c, n_total), -local_counts[c]),
+        )
+
+    # singular_peak: TF-IDF score = local_freq * log((1 + G) / (1 + df_groups))
+    scored = []
+    for c, lcnt in local_counts.items():
+        tf = lcnt / n_local
+        idf = _math.log((1.0 + n_groups) / (1.0 + doc_freq.get(c, 0)))
+        scored.append((tf * idf, tf / max(g_counts.get(c, 1) / n_total, 1e-9), -g_counts.get(c, n_total), c))
+    best = max(scored)
+    return best[3]
+
+
+def _agg_categorical(series, agg: str):
+    """Aggregate a non-numeric or categorical Series within a group."""
+    import json as _json
+
+    clean = series.dropna()
+    if agg == 'mode':
+        m = clean.mode()
+        return m.iloc[0] if not m.empty else None
+    if agg == 'distribution':
+        if clean.empty:
+            return '{}'
+        vc = clean.astype(str).value_counts(normalize=True)
+        return _json.dumps({k: round(float(v), 3) for k, v in vc.items()}, ensure_ascii=False)
+    if agg == 'transitions':
+        seq = []
+        sentinel = object()
+        prev = sentinel
+        for val in clean:
+            sval = str(val)
+            if sval != prev:
+                seq.append(sval)
+                prev = sval
+        return ' → '.join(seq)
+    if agg == 'concat':
+        return ' | '.join(str(x) for x in clean)
+    if agg == 'first':
+        return clean.iloc[0] if not clean.empty else None
+    if agg == 'last':
+        return clean.iloc[-1] if not clean.empty else None
+    return None
 
 
 @vision_node(
@@ -361,7 +461,11 @@ _AGG_LABELS = ['mean', 'sum', 'count', 'min', 'max', 'std', 'median', 'nunique']
     label='DF GroupBy',
     category='DataFrame',
     icon='Group',
-    description="Group rows by a column and aggregate numeric columns. Result is a new DataFrame with one row per group.",
+    description=(
+        "Group rows by a column and aggregate numeric or categorical columns "
+        "(mean, sum, count, mode, distribution, transitions, concat, first/last…). "
+        "Result is a new DataFrame with one row per group."
+    ),
     inputs=[
         {'id': 'table',    'color': 'data', 'label': 'DataFrame'},
         {'id': 'img_size', 'color': 'list', 'label': 'Img Size'},
@@ -388,19 +492,46 @@ class DfGroupByNode(NodeProcessor):
         df = inputs.get('table')
         if not isinstance(df, pd.DataFrame):
             return {}
-        by  = str(params.get('by', '')).strip()
+        by = str(params.get('by', '')).strip()
         if not by or by not in df.columns:
             return {}
-        agg   = _AGG_LABELS[int(params.get('agg', 0))]
-        cols  = [c.strip() for c in str(params.get('cols', '')).split(',') if c.strip()]
+        agg_raw = params.get('agg', 0)
+        if isinstance(agg_raw, str) and agg_raw in _AGG_LABELS:
+            agg = agg_raw
+        else:
+            agg = _AGG_LABELS[min(max(int(agg_raw or 0), 0), len(_AGG_LABELS) - 1)]
+        cols = [c.strip() for c in str(params.get('cols', '')).split(',') if c.strip() and c.strip() in df.columns and c.strip() != by]
         reset = bool(params.get('reset_index', True))
-        sub = df[cols] if cols else df.select_dtypes(include='number')
-        if agg in {'mean', 'median', 'std'}:
+
+        if cols:
+            sub = df[cols].copy()
+        elif agg in _NUMERIC_AGGS:
+            sub = df.select_dtypes(include='number').drop(columns=[by], errors='ignore').copy()
+        else:
+            sub = df.drop(columns=[by], errors='ignore').copy()
+
+        if agg in _NUMERIC_AGGS:
             sub = sub.select_dtypes(include='number')
-        sub = sub.copy()
+
+        if sub.empty or len(sub.columns) == 0:
+            return {}
+
         sub[by] = df[by]
-        grp = sub.groupby(by).agg(agg)
-        out = grp.reset_index() if reset else grp
+        if agg in {'singular_peak', 'rarest'}:
+            target_cols = [c for c in sub.columns if c != by]
+            r_stats = _build_rarity_stats(sub, by, target_cols)
+            grouped = sub.groupby(by)
+            res_dict = {}
+            for col in target_cols:
+                col_st = r_stats[col]
+                res_dict[col] = grouped[col].apply(lambda s, st=col_st: _agg_rarity(s, st, agg))
+            out = pd.DataFrame(res_dict).reset_index() if reset else pd.DataFrame(res_dict)
+        elif agg in {'mode', 'distribution', 'transitions', 'concat', 'first', 'last'}:
+            grp = sub.groupby(by).agg(lambda s: _agg_categorical(s, agg))
+            out = grp.reset_index() if reset else grp
+        else:
+            grp = sub.groupby(by).agg(agg)
+            out = grp.reset_index() if reset else grp
         s = inputs.get('img_size')
         w, h = (int(s[0]), int(s[1])) if isinstance(s, (list, tuple)) and len(s) >= 2 else (int(params.get('width', 420)), int(params.get('height', 200)))
         extra = _meta_and_preview(out, w, h, title=f'GroupBy {by} / {agg}')

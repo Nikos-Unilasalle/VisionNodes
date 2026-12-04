@@ -183,5 +183,15 @@
     "name": "GP Turbidity Ensemble Uncertainty v2",
     "description": "Extended symbolic GP turbidity ensemble pipeline with multi-scene calibration, water masking, spectral feature extraction, and spatial uncertainty mapping.",
     "file": "gp_ensemble_uncertainty_v2.vn"
+  },
+  {
+    "name": "Non-Verbal (Phase 1) — Record Video + Gaze 8D + .srt",
+    "description": "Phase 1 (real-time, no LLM): tracks gaze, classifies into 8 directions + Centre, renders live density heatmap and Yaw/Pitch curves, synchronizes with .srt subtitles, and exports frame-by-frame data to exports/gaze_frames.csv.",
+    "file": "nonverbal_record_gaze_srt.vn"
+  },
+  {
+    "name": "Non-Verbal (Phase 2) — LLM Analysis + Heatmaps & Weak Signals",
+    "description": "Phase 2 (offline): loads exports/gaze_frames.csv + .srt, renders 2D Gaze Density Heatmap, amplitude tail histogram, direction bar chart, and scatter plot immediately; extracts TF-IDF singular gaze peaks (weak signals) and peak amplitudes per segment; runs batch local LLM discourse classification and builds both Dominant and Weak-Signal × Discourse Matrix Heatmaps.",
+    "file": "nonverbal_analyze_and_graphs.vn"
   }
 ]
