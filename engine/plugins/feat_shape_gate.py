@@ -32,7 +32,13 @@ def _to_uint8_bgr(img) -> np.ndarray:
         'Solidity S = A/A_convex: 1.0=fully convex, drops when concavities/fusions present.\n'
         'Convexity Cv = P_convex/P: 1.0=smooth hull, drops when edge is rough/jagged.\n'
         'Eccentricity e = √(1-λ₂/λ₁): 0=circle, →1=needle, mass-weighted.\n'
-        'Roundness Rd = 4A/(π·L_max²): 1.0=circle, insensitive to edge roughness.\n\n'
+        'Roundness Rd = 4A/(π·L_max²): 1.0=circle, insensitive to edge roughness.\n'
+        'Rectangularity R = A/A_rect (oriented bbox): 1.0=perfect rectangle, π/4≈0.785 for an ellipse.\n\n'
+        'Connect Contours (e.g. SAM Auto) to judge each object separately: touching objects '
+        'would otherwise merge into one region of the mask.\n'
+        'Connect a Reference Mask to pre-select objects (e.g. by colour): an object is only '
+        'judged if enough of its pixels lie in that mask; the others are ignored, so area '
+        'shares are computed among the selected objects only.\n'
         'All active filters are AND-combined. Disable any to use only the others.\n'
         'Preview: natural colors=kept, dimmed=rejected, bounding box colored.'
     ),
@@ -43,17 +49,23 @@ def _to_uint8_bgr(img) -> np.ndarray:
     inputs=[
         {'id': 'mask',  'label': 'Mask',  'color': 'mask'},
         {'id': 'image', 'label': 'Image', 'color': 'image'},
+        {'id': 'contours', 'label': 'Contours (per object)', 'color': 'list'},
+        {'id': 'ref_mask', 'label': 'Reference Mask (pre-select)', 'color': 'mask'},
     ],
     outputs=[
         {'id': 'mask_kept', 'label': 'Kept Mask',     'color': 'mask'},
         {'id': 'mask_rej',  'label': 'Rejected Mask', 'color': 'mask'},
         {'id': 'main',      'label': 'Preview',       'color': 'image'},
         {'id': 'count',     'label': 'Count',         'color': 'scalar'},
+        {'id': 'kept_area_pct',   'label': 'Kept Area (% image)',   'color': 'scalar'},
+        {'id': 'kept_area_share', 'label': 'Kept Area (% objects)', 'color': 'scalar'},
     ],
     params=[
         # ── Size (always visible) ─────────────────────────────────────────────
         {'id': 'min_size', 'label': 'Min Size (px²)', 'type': 'int',
          'default': 20, 'min': 1, 'max': 50000},
+        {'id': 'min_ref_coverage', 'label': 'Min Reference Coverage (%)', 'type': 'float',
+         'default': 50.0, 'min': 0.0, 'max': 100.0, 'step': 5.0},
 
         # ── Section: Bord (contour quality) ──────────────────────────────────
         {'id': '_sec_bord', 'label': 'Bord', 'type': 'section'},
@@ -81,11 +93,18 @@ def _to_uint8_bgr(img) -> np.ndarray:
         {'id': 'min_solidity',    'label': 'Min S',  'type': 'float',
          'default': 0.80, 'min': 0.0, 'max': 1.0, 'step': 0.05},
 
+        {'id': 'use_rectangularity', 'label': 'Rectangularity  R = A/A_rect', 'type': 'bool',
+         'default': False},
+        {'id': 'min_rectangularity', 'label': 'Min R', 'type': 'float',
+         'default': 0.80, 'min': 0.0, 'max': 1.0, 'step': 0.05},
+
         # ── Section: Élongation (elongation) ──────────────────────────────────
         {'id': '_sec_elon', 'label': 'Élongation', 'type': 'section'},
 
         {'id': 'use_aspect',       'label': 'Aspect Ratio  E = L/l',  'type': 'bool',
          'default': False},
+        {'id': 'min_aspect',       'label': 'Min E',  'type': 'float',
+         'default': 1.0, 'min': 1.0, 'max': 50.0, 'step': 0.1},
         {'id': 'max_aspect',       'label': 'Max E',  'type': 'float',
          'default': 3.0, 'min': 1.0, 'max': 50.0, 'step': 0.5},
 
@@ -109,22 +128,27 @@ class ShapeGateNode(NodeProcessor):
             return {
                 'mask_kept': None, 'mask_rej': None,
                 'main': img, 'main_preview': self._last_preview, 'count': 0,
+                'kept_area_pct': 0.0, 'kept_area_share': 0.0,
             }
 
-        if mask_in is None or not isinstance(mask_in, np.ndarray):
+        contours_in = inputs.get('contours')
+        use_contours = isinstance(contours_in, list) and len(contours_in) > 0
+        has_mask = isinstance(mask_in, np.ndarray)
+
+        if has_mask:
+            h, w = mask_in.shape[:2]
+        elif use_contours and img is not None:
+            h, w = img.shape[:2]
+        else:
             return _passthrough()
-
-        m = mask_in
-        if m.ndim == 3:
-            m = cv2.cvtColor(m, cv2.COLOR_BGR2GRAY) if m.shape[2] == 3 else m[..., 0]
-        binary = (m > 0).astype(np.uint8)
-
-        h, w = binary.shape[:2]
 
         use_circ  = bool(params.get('use_circularity',  True))
         min_circ  = float(params.get('min_circularity', 0.35))
         use_ar    = bool(params.get('use_aspect',       False))
+        min_ar    = float(params.get('min_aspect',      1.0))
         max_ar    = float(params.get('max_aspect',      3.0))
+        use_rect  = bool(params.get('use_rectangularity', False))
+        min_rect  = float(params.get('min_rectangularity', 0.80))
         use_sol   = bool(params.get('use_solidity',     False))
         min_sol   = float(params.get('min_solidity',    0.80))
         use_conv  = bool(params.get('use_convexity',    False))
@@ -134,8 +158,38 @@ class ShapeGateNode(NodeProcessor):
         use_round = bool(params.get('use_roundness',    False))
         min_round = float(params.get('min_roundness',   0.60))
         min_size  = int(params.get('min_size', 20))
+        min_cov   = float(params.get('min_ref_coverage', 50.0)) / 100.0
 
-        n_labels, labels = cv2.connectedComponents(binary, connectivity=8)
+        ref = inputs.get('ref_mask')
+        ref_bin = None
+        if isinstance(ref, np.ndarray):
+            r = ref if ref.ndim == 2 else ref[..., 0]
+            if r.shape[:2] != (h, w):
+                r = cv2.resize(r, (w, h), interpolation=cv2.INTER_NEAREST)
+            ref_bin = r > 0
+
+        def _objects():
+            """Yield (pixel mask, outer contour) per object."""
+            if use_contours:
+                # One object per polygon: overlapping/touching objects stay separate.
+                for poly in contours_in:
+                    pts = np.asarray(poly, dtype=np.int32).reshape(-1, 1, 2)
+                    if len(pts) < 3:
+                        continue
+                    comp = np.zeros((h, w), dtype=np.uint8)
+                    cv2.fillPoly(comp, [pts], 1)
+                    yield comp, pts
+                return
+            m = mask_in
+            if m.ndim == 3:
+                m = cv2.cvtColor(m, cv2.COLOR_BGR2GRAY) if m.shape[2] == 3 else m[..., 0]
+            binary = (m > 0).astype(np.uint8)
+            n_labels, labels = cv2.connectedComponents(binary, connectivity=8)
+            for lbl in range(1, n_labels):
+                comp = (labels == lbl).astype(np.uint8)
+                cnts, _ = cv2.findContours(comp, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+                if cnts:
+                    yield comp, max(cnts, key=cv2.contourArea)
 
         mask_kept = np.zeros((h, w), dtype=np.uint8)
         mask_rej  = np.zeros((h, w), dtype=np.uint8)
@@ -143,16 +197,12 @@ class ShapeGateNode(NodeProcessor):
         component_info = []
         kept = 0
 
-        for lbl in range(1, n_labels):
-            comp = (labels == lbl).astype(np.uint8)
+        for comp, cnt in _objects():
             area = float(np.sum(comp))
             if area < min_size:
                 continue
-
-            cnts, _ = cv2.findContours(comp, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-            if not cnts:
-                continue
-            cnt = cnts[0]
+            if ref_bin is not None and np.count_nonzero(ref_bin[comp > 0]) < min_cov * area:
+                continue   # not pre-selected: neither kept nor rejected
 
             perim = float(cv2.arcLength(cnt, True))
 
@@ -192,9 +242,14 @@ class ShapeGateNode(NodeProcessor):
             lmax = float(max(ww, hh))
             roundness = round(4.0 * area / (np.pi * lmax ** 2), 3) if lmax > 0 else 0.0
 
+            # Rectangularity: R = A / (L_max·L_min) of the oriented bbox
+            rect_area = float(ww * hh)
+            rectangularity = round(min(1.0, area / rect_area), 3) if rect_area > 0 else 0.0
+
             passes = (
                 (not use_circ  or circ  >= min_circ)  and
-                (not use_ar    or ar    <= max_ar)     and
+                (not use_ar    or min_ar <= ar <= max_ar) and
+                (not use_rect  or rectangularity >= min_rect) and
                 (not use_sol   or solidity  >= min_sol)  and
                 (not use_conv  or convexity >= min_conv) and
                 (not use_ecc   or eccentricity <= max_ecc) and
@@ -209,7 +264,8 @@ class ShapeGateNode(NodeProcessor):
                 mask_rej[pixel_mask] = 255
 
             bx, by, bw, bh = cv2.boundingRect(cnt)
-            component_info.append((bx, by, bw, bh, passes, circ, ar, solidity, convexity, eccentricity, roundness))
+            component_info.append((bx, by, bw, bh, passes, circ, ar, solidity, convexity,
+                                   eccentricity, roundness, rectangularity))
 
         # ── Preview ──
         if img is not None:
@@ -227,7 +283,7 @@ class ShapeGateNode(NodeProcessor):
         if np.any(rej_px):
             preview[rej_px] = (preview[rej_px].astype(np.float32) * 0.25).clip(0, 255).astype(np.uint8)
 
-        for (bx, by, bw, bh, passes, circ, ar, sol, conv, ecc, rnd) in component_info:
+        for (bx, by, bw, bh, passes, circ, ar, sol, conv, ecc, rnd, rct) in component_info:
             color = (0, 220, 80) if passes else (60, 60, 255)
             cv2.rectangle(preview, (bx, by), (bx + bw, by + bh), color, 1)
 
@@ -239,6 +295,7 @@ class ShapeGateNode(NodeProcessor):
             if use_conv:  parts.append(f'Cv={conv:.2f}')
             if use_ecc:   parts.append(f'e={ecc:.2f}')
             if use_round: parts.append(f'Rd={rnd:.2f}')
+            if use_rect:  parts.append(f'R={rct:.2f}')
             if parts:
                 cv2.putText(
                     preview, ' '.join(parts),
@@ -246,8 +303,13 @@ class ShapeGateNode(NodeProcessor):
                     cv2.FONT_HERSHEY_SIMPLEX, 0.30, color, 1, cv2.LINE_AA,
                 )
 
+        kept_px = int(np.count_nonzero(mask_kept))
+        objects_px = int(np.count_nonzero(mask_kept | mask_rej))
+        kept_area_pct = 100.0 * kept_px / float(h * w)
+        kept_area_share = 100.0 * kept_px / objects_px if objects_px else 0.0
+
         cv2.putText(
-            preview, f'kept: {kept}',
+            preview, f'kept: {kept}  ({kept_area_pct:.1f}% image)',
             (8, 20), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1, cv2.LINE_AA,
         )
 
@@ -268,4 +330,6 @@ class ShapeGateNode(NodeProcessor):
             'main':         preview,
             'main_preview': self._last_preview,
             'count':        float(kept),
+            'kept_area_pct':   round(kept_area_pct, 3),
+            'kept_area_share': round(kept_area_share, 3),
         }

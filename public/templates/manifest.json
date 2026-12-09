@@ -190,6 +190,11 @@
     "file": "cave_pearls_analysis.vn"
   },
   {
+    "name": "Brick Wall — Whole Bricks vs Fragments",
+    "description": "Contribution of whole bricks in a mixed rubble wall (stones, bricks, brick fragments). SAM in automatic mode segments every object with no prompt. Shape alone cannot separate bricks from flat stone slabs, so a Channel Formula on hue and saturation marks brick-red pixels and Shape Gate only judges the objects that are mostly red (Reference Mask), each one separately (Contours from SAM). Among the bricks it keeps the whole ones by rectangularity (A / oriented-box area ≥ 0.85) and length/width ratio (1.6–4.5); the rest are fragments. Outputs: number of whole bricks, their share of the wall face and their share of the total brick area.",
+    "file": "brick_wall_whole_vs_fragments.vn"
+  },
+  {
     "name": "Forensic Foot Print Analysis",
     "description": "Forensic footwear morphometry pipeline. Computes Staheli Arch Index, heel/forefoot width ratio, asymmetry score, and pressure centroid from the auto-deskewed binary mask. Includes mm calibration via interactive line drawing. Outputs a labeled color-zone visualization and full metrics dict.",
     "file": "footprint_morphometry.vn"
