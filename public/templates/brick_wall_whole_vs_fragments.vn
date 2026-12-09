@@ -1,0 +1,379 @@
+{
+ "nodes": [
+  {
+   "id": "note",
+   "type": "canvas_note",
+   "position": {
+    "x": 0,
+    "y": -190
+   },
+   "style": {
+    "width": 2060,
+    "height": 170
+   },
+   "width": 2060,
+   "height": 170,
+   "data": {
+    "label": "Note",
+    "params": {
+     "color_index": 4,
+     "text": "**Whole bricks vs fragments in a mixed masonry wall** — SAM segments every object of the wall (stones, whole bricks, brick fragments) with no prompt. Shape alone cannot tell bricks from stones here (flat stone slabs are as rectangular as bricks), so the objects are first **pre-selected by colour**: Channel Formula marks brick-red pixels, and Shape Gate only judges the objects that are at least 50 % red. Among those bricks it keeps the ones shaped like a **whole brick seen face-on**: a rectangle (Rectangularity R = A / A_oriented-box ≥ 0.85; an ellipse gives 0.785, a broken piece less) with a brick's length/width ratio (E between 1.6 and 4.5).\n\n**Reading the result:** *Kept Area (% objects)* = whole bricks as a share of all the brick area (whole + fragments): the contribution of whole bricks. *Kept Area (% image)* = whole bricks as a share of the wall face. A brick end (header) looks square and is counted as a fragment: lower Min E to 1.0 to include it."
+    }
+   }
+  },
+  {
+   "id": "f1",
+   "type": "canvas_frame",
+   "position": {
+    "x": 0,
+    "y": 0
+   },
+   "style": {
+    "width": 380,
+    "height": 420,
+    "zIndex": -1
+   },
+   "width": 380,
+   "height": 420,
+   "data": {
+    "label": "Frame",
+    "params": {
+     "title": "Step 1: Wall photo",
+     "color_index": 0
+    }
+   }
+  },
+  {
+   "id": "src",
+   "type": "input_image",
+   "position": {
+    "x": 40,
+    "y": 60
+   },
+   "data": {
+    "label": "Image File",
+    "params": {
+     "path": "samples/stone_brick_wall.jpg",
+     "color_index": 0,
+     "node_note": "Rubble wall: river stones, brick pieces and whole bricks bedded in lime mortar."
+    }
+   }
+  },
+  {
+   "id": "f2",
+   "type": "canvas_frame",
+   "position": {
+    "x": 420,
+    "y": 0
+   },
+   "style": {
+    "width": 380,
+    "height": 620,
+    "zIndex": -1
+   },
+   "width": 380,
+   "height": 620,
+   "data": {
+    "label": "Frame",
+    "params": {
+     "title": "Step 2: Segment every object (SAM, automatic)",
+     "color_index": 1
+    }
+   }
+  },
+  {
+   "id": "sam",
+   "type": "sam_segmenter",
+   "position": {
+    "x": 460,
+    "y": 60
+   },
+   "data": {
+    "label": "AI Segmenter (SAM)",
+    "params": {
+     "hf_token": "",
+     "model": 2,
+     "prompt_mode": 2,
+     "points_per_side": 48,
+     "points_per_batch": 16,
+     "pred_iou_thresh": 0.8,
+     "stability_score_thresh": 0.9,
+     "box_nms_thresh": 0.7,
+     "crop_n_layers": 0,
+     "min_mask_region_area": 100,
+     "multimask": false,
+     "overlay_opacity": 50,
+     "color_index": 1,
+     "node_note": "Automatic grid: 48×48 seed points so that small brick pieces get a point too. Points per batch 16 keeps an 8 GB GPU safe; lower it if memory runs out. Click Segment to run."
+    }
+   }
+  },
+  {
+   "id": "f3",
+   "type": "canvas_frame",
+   "position": {
+    "x": 840,
+    "y": 0
+   },
+   "style": {
+    "width": 760,
+    "height": 620,
+    "zIndex": -1
+   },
+   "width": 760,
+   "height": 620,
+   "data": {
+    "label": "Frame",
+    "params": {
+     "title": "Step 3: Pre-select bricks by colour, keep whole-brick shapes",
+     "color_index": 2
+    }
+   }
+  },
+  {
+   "id": "red",
+   "type": "sci_channel_expr",
+   "position": {
+    "x": 880,
+    "y": 60
+   },
+   "data": {
+    "label": "Channel Formula",
+    "params": {
+     "expression": "255 * (((H < 15) | (H > 165)) & (S > 60))",
+     "normalize": false,
+     "colormap": 0,
+     "color_index": 2,
+     "node_note": "Brick-red pixels: red hue (H < 15 or > 165 on the OpenCV 0-180 scale) and saturation S > 60. Stones and mortar are grey, beige or green (other hue, or low S). Dark, weathered bricks only reach S ≈ 80: do not raise S above 70."
+    }
+   }
+  },
+  {
+   "id": "red_mask",
+   "type": "plugin_image_to_mask",
+   "position": {
+    "x": 880,
+    "y": 420
+   },
+   "data": {
+    "label": "Image to Mask",
+    "params": {
+     "color_index": 2,
+     "node_note": "The red pixels as a mask, for the Reference Mask input of Shape Gate."
+    }
+   }
+  },
+  {
+   "id": "gate",
+   "type": "feat_shape_gate",
+   "position": {
+    "x": 1220,
+    "y": 60
+   },
+   "data": {
+    "label": "Shape Gate",
+    "params": {
+     "min_size": 100,
+     "min_ref_coverage": 50,
+     "use_circularity": false,
+     "use_convexity": false,
+     "use_roundness": false,
+     "use_solidity": false,
+     "use_rectangularity": true,
+     "min_rectangularity": 0.85,
+     "use_aspect": true,
+     "min_aspect": 1.6,
+     "max_aspect": 4.5,
+     "use_eccentricity": false,
+     "color_index": 2,
+     "node_note": "Judges each SAM object on its own (Contours input), and only those at least 50 % red (Reference Mask). Kept = whole brick (R >= 0.85 and 1.6 <= E <= 4.5), rejected = fragment. Min Size stays low (100 px²): objects below it are ignored, not counted as fragments."
+    }
+   }
+  },
+  {
+   "id": "f4",
+   "type": "canvas_frame",
+   "position": {
+    "x": 1640,
+    "y": 0
+   },
+   "style": {
+    "width": 420,
+    "height": 900,
+    "zIndex": -1
+   },
+   "width": 420,
+   "height": 900,
+   "data": {
+    "label": "Frame",
+    "params": {
+     "title": "Step 4: Result",
+     "color_index": 3
+    }
+   }
+  },
+  {
+   "id": "n_count",
+   "type": "data_inspector",
+   "position": {
+    "x": 1680,
+    "y": 60
+   },
+   "data": {
+    "label": "Inspector",
+    "params": {
+     "color_index": 3,
+     "node_note": "Number of whole bricks."
+    }
+   }
+  },
+  {
+   "id": "n_pct",
+   "type": "data_inspector",
+   "position": {
+    "x": 1680,
+    "y": 220
+   },
+   "data": {
+    "label": "Inspector",
+    "params": {
+     "color_index": 3,
+     "node_note": "Whole bricks, % of the wall face (image)."
+    }
+   }
+  },
+  {
+   "id": "n_share",
+   "type": "data_inspector",
+   "position": {
+    "x": 1680,
+    "y": 380
+   },
+   "data": {
+    "label": "Inspector",
+    "params": {
+     "color_index": 3,
+     "node_note": "Whole bricks, % of the area of all segmented objects."
+    }
+   }
+  },
+  {
+   "id": "display",
+   "type": "output_display",
+   "position": {
+    "x": 1680,
+    "y": 560
+   },
+   "data": {
+    "label": "Display",
+    "params": {
+     "color_index": 3
+    },
+    "ports": [
+     {
+      "id": "image__sam",
+      "color": "image",
+      "label": "sam"
+     }
+    ]
+   }
+  }
+ ],
+ "edges": [
+  {
+   "id": "e1",
+   "source": "src",
+   "sourceHandle": "image__main",
+   "target": "sam",
+   "targetHandle": "image__image"
+  },
+  {
+   "id": "e2",
+   "source": "src",
+   "sourceHandle": "image__main",
+   "target": "gate",
+   "targetHandle": "image__image"
+  },
+  {
+   "id": "e3",
+   "source": "sam",
+   "sourceHandle": "mask__mask",
+   "target": "gate",
+   "targetHandle": "mask__mask"
+  },
+  {
+   "id": "e4",
+   "source": "sam",
+   "sourceHandle": "list__contours",
+   "target": "gate",
+   "targetHandle": "list__contours"
+  },
+  {
+   "id": "e10",
+   "source": "src",
+   "sourceHandle": "image__main",
+   "target": "red",
+   "targetHandle": "image__image"
+  },
+  {
+   "id": "e11",
+   "source": "red",
+   "sourceHandle": "image__visualized",
+   "target": "red_mask",
+   "targetHandle": "image__image"
+  },
+  {
+   "id": "e12",
+   "source": "red_mask",
+   "sourceHandle": "mask__mask",
+   "target": "gate",
+   "targetHandle": "mask__ref_mask"
+  },
+  {
+   "id": "e5",
+   "source": "gate",
+   "sourceHandle": "scalar__count",
+   "target": "n_count",
+   "targetHandle": "any__data"
+  },
+  {
+   "id": "e6",
+   "source": "gate",
+   "sourceHandle": "scalar__kept_area_pct",
+   "target": "n_pct",
+   "targetHandle": "any__data"
+  },
+  {
+   "id": "e7",
+   "source": "gate",
+   "sourceHandle": "scalar__kept_area_share",
+   "target": "n_share",
+   "targetHandle": "any__data"
+  },
+  {
+   "id": "e8",
+   "source": "gate",
+   "sourceHandle": "image__main",
+   "target": "display",
+   "targetHandle": "image__main"
+  },
+  {
+   "id": "e9",
+   "source": "sam",
+   "sourceHandle": "image__main",
+   "target": "display",
+   "targetHandle": "image__sam"
+  }
+ ],
+ "ui": {
+  "previewSize": {
+   "w": 1200,
+   "h": 400
+  },
+  "previewPos": {
+   "x": 60,
+   "y": -40
+  },
+  "visualizedNodeId": "display"
+ }
+}
