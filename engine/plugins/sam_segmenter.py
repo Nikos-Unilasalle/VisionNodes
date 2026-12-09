@@ -9,6 +9,7 @@ import numpy as np
 import json
 import threading
 import os
+import gc
 
 SAM2_AVAILABLE = False
 try:
@@ -19,6 +20,22 @@ except ImportError:
     torch = None
 
 _NOTIF_ID = 'sam_segmenter'
+
+
+def _is_oom(e):
+    """True for CUDA/MPS out-of-memory errors (class name varies across torch versions)."""
+    return 'out of memory' in str(e).lower() or type(e).__name__ == 'OutOfMemoryError'
+
+
+def _free_device_memory():
+    """Release tensors orphaned by a failed run and return cached blocks to the driver."""
+    gc.collect()
+    if torch is None:
+        return
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+    elif torch.backends.mps.is_available():
+        torch.mps.empty_cache()
 
 # HuggingFace model IDs for each variant
 _HF_MODELS = {
@@ -69,6 +86,8 @@ _MODEL_NAMES = list(_HF_MODELS.keys())
         {'id': '_sec_auto', 'label': 'Auto Mode', 'type': 'section'},
         {'id': 'points_per_side', 'label': 'Points per side', 'type': 'int',
          'default': 32, 'min': 8, 'max': 128, 'step': 8},
+        {'id': 'points_per_batch', 'label': 'Points per batch (GPU memory)', 'type': 'int',
+         'default': 16, 'min': 4, 'max': 128, 'step': 4},
         {'id': 'pred_iou_thresh', 'label': 'IOU Threshold', 'type': 'float',
          'default': 0.8, 'min': 0.0, 'max': 1.0, 'step': 0.05},
         {'id': 'stability_score_thresh', 'label': 'Stability Threshold', 'type': 'float',
@@ -397,6 +416,7 @@ class SAMSegmenterNode(NodeProcessor):
                       params.get('multimask'), params.get('mask_select', 0),
                       params.get('overlay_opacity', 50),
                       params.get('points_per_side', 32),
+                      params.get('points_per_batch', 16),
                       params.get('pred_iou_thresh', 0.8),
                       params.get('stability_score_thresh', 0.95),
                       params.get('box_nms_thresh', 0.7),
@@ -411,7 +431,7 @@ class SAMSegmenterNode(NodeProcessor):
         self.report_progress(0.2, 'SAM: Computing embedding…')
 
         try:
-            if img_hash != self._embed_hash:
+            if prompt_mode != 2 and img_hash != self._embed_hash:
                 # Convert BGR → RGB for SAM
                 rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
 
@@ -432,30 +452,58 @@ class SAMSegmenterNode(NodeProcessor):
                 self.report_progress(0.6, 'SAM: Generating masks (Grid)…')
                 
                 pps = int(params.get('points_per_side', 32))
+                ppb = int(params.get('points_per_batch', 16))
                 iou_t = float(params.get('pred_iou_thresh', 0.8))
                 stab_t = float(params.get('stability_score_thresh', 0.95))
                 nms_t = float(params.get('box_nms_thresh', 0.7))
                 crop_layers = int(params.get('crop_n_layers', 0))
                 min_area = int(params.get('min_mask_region_area', 0))
 
-                gen_config = (pps, iou_t, stab_t, nms_t, crop_layers, min_area)
-                if self.generator is None or self._gen_config != gen_config:
-                    from sam2.automatic_mask_generator import SAM2AutomaticMaskGenerator
-                    self.generator = SAM2AutomaticMaskGenerator(
-                        model=self.predictor.model,
-                        points_per_side=pps,
-                        pred_iou_thresh=iou_t,
-                        stability_score_thresh=stab_t,
-                        box_nms_thresh=nms_t,
-                        crop_n_layers=crop_layers,
-                        min_mask_region_area=min_area,
-                    )
-                    self._gen_config = gen_config
-
-                # SAM 2 generator expects RGB
+                # The batch is what sizes peak memory: each batch upsamples
+                # ppb × 3 masks to full image resolution. points_per_side only
+                # changes how many batches run, not how big each one is.
+                # On OOM, free the cache and retry with half the batch.
+                from sam2.automatic_mask_generator import SAM2AutomaticMaskGenerator
                 rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
-                with torch.inference_mode():
-                    masks_data = self.generator.generate(rgb)
+                masks_data = None
+                while masks_data is None:
+                    gen_config = (pps, ppb, iou_t, stab_t, nms_t, crop_layers, min_area)
+                    if self.generator is None or self._gen_config != gen_config:
+                        self.generator = None
+                        _free_device_memory()
+                        self.generator = SAM2AutomaticMaskGenerator(
+                            model=self.predictor.model,
+                            points_per_side=pps,
+                            points_per_batch=ppb,
+                            pred_iou_thresh=iou_t,
+                            stability_score_thresh=stab_t,
+                            box_nms_thresh=nms_t,
+                            crop_n_layers=crop_layers,
+                            min_mask_region_area=min_area,
+                        )
+                        self._gen_config = gen_config
+                    try:
+                        with torch.inference_mode():
+                            masks_data = self.generator.generate(rgb)
+                    except Exception as gen_err:
+                        if not _is_oom(gen_err) or ppb <= 4:
+                            raise
+                        ppb = max(4, ppb // 2)
+                        print(f'[SAM] OOM in auto mode — retrying with points_per_batch={ppb}')
+                        self.report_progress(0.6, f'SAM: GPU memory full, retrying (batch {ppb})…')
+                        del gen_err
+                        self.generator = None
+                        _free_device_memory()
+                    finally:
+                        # Drop the generator's image features: they are not reused.
+                        if self.generator is not None:
+                            self.generator.predictor.reset_predictor()
+                if ppb != int(params.get('points_per_batch', 16)):
+                    send_notification(
+                        f'SAM: GPU memory limit — finished with points per batch = {ppb}',
+                        level='warning', notif_id=_NOTIF_ID
+                    )
+                _free_device_memory()
 
                 # Process results: combine into a colored label map
                 overlay = image.copy()
@@ -485,7 +533,7 @@ class SAMSegmenterNode(NodeProcessor):
                     m_u8 = mask.astype(np.uint8) * 255
                     cnts, _ = cv2.findContours(m_u8, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
                     if cnts:
-                        all_contours.append(cnts[0].reshape(-1, 2).tolist())
+                        all_contours.append(max(cnts, key=cv2.contourArea).reshape(-1, 2).tolist())
                         cv2.drawContours(overlay, cnts, -1, (255, 255, 255), 1)
 
                     color = [
@@ -594,7 +642,7 @@ class SAMSegmenterNode(NodeProcessor):
                         cx = float(M['m10'] / M['m00']) if M['m00'] != 0 else 0.0
                         cy = float(M['m01'] / M['m00']) if M['m00'] != 0 else 0.0
                         centroids.append([cx, cy])
-                        all_contours.append(cnts[0].reshape(-1, 2).tolist())
+                        all_contours.append(max(cnts, key=cv2.contourArea).reshape(-1, 2).tolist())
                     else:
                         centroids.append([0.0, 0.0])
                         all_contours.append([])
@@ -692,6 +740,21 @@ class SAMSegmenterNode(NodeProcessor):
 
         except Exception as e:
             print(f'[SAM] Prediction error: {e}')
+            if _is_oom(e):
+                # Leave the node in a state where the next run can succeed:
+                # drop half-built state and give the cached memory back.
+                self.generator = None
+                self._gen_config = None
+                self._embed_hash = None
+                if self.predictor is not None:
+                    self.predictor.reset_predictor()
+                e = None
+                _free_device_memory()
+                msg = ('SAM: GPU out of memory — lower "Points per batch", '
+                       'Crop Layers, or the image size')
+                send_notification(msg, level='error', notif_id=_NOTIF_ID)
+                self.report_progress(1.0, 'SAM: Out of memory')
+                return empty('SAM: GPU out of memory', color=(60, 60, 255))
             send_notification(
                 f'SAM error: {str(e)[:120]}',
                 level='error', notif_id=_NOTIF_ID
