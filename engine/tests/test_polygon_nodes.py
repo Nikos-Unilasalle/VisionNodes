@@ -23,6 +23,7 @@ def _load(name):
 
 _m2p = _load('geom_mask_to_polygon')
 _props = _load('geom_polygon_props')
+_load('geom_lever_arm')
 
 
 def _run(type_id, inputs, **params):
@@ -106,3 +107,46 @@ def test_order_left_to_right_and_empty():
     assert out['polygons'][0]['pts'][0][0] < 100
     assert _run('geom_polygon_props', {})['table'] == []
     assert _run('geom_mask_to_polygon', {'mask': None})['count'] == 0
+
+
+# ── Lever Arm ─────────────────────────────────────────────────────────────
+
+# Right trapezoid in image coordinates (y down), 10 px per unit:
+# base 2 u, top 1 u, height 3 u, vertical back on the left.
+_WALL = [{'label': 'W', 'pts': [[0, 0], [10, 0], [20, 30], [0, 30]]}]
+_GX = (3 * 0.5 + 1.5 * 4 / 3) / 4.5          # centroid x in units, from the left edge
+
+
+def test_lever_arm_bottom_right_and_left():
+    right = _run('geom_lever_arm', {'polygons': _WALL, 'px_per_unit': 10.0}, pivot=1, gamma=22.0)
+    row = right['table'][0]
+    assert row['pivot_x'] == pytest.approx(2.0) and row['pivot_y'] == pytest.approx(3.0)
+    assert row['dx'] == pytest.approx(_GX - 2.0)
+    assert right['lever_arm'] == pytest.approx(2.0 - _GX)
+    assert right['moment'] == pytest.approx(22.0 * 4.5 * (2.0 - _GX))
+    left = _run('geom_lever_arm', {'polygons': _WALL, 'px_per_unit': 10.0}, pivot=0)
+    assert left['lever_arm'] == pytest.approx(_GX)
+
+
+def test_lever_arm_pivot_ignores_bounding_box_bleed():
+    # A stray spike above the base widens the bounding box but is not the bottom vertex.
+    spiky = [{'label': 'S', 'pts': [[0, 0], [10, 0], [18, 22], [26, 24], [19, 25], [20, 30], [0, 30]]}]
+    row = _run('geom_lever_arm', {'polygons': spiky}, pivot=1, band_pct=5.0)['table'][0]
+    assert row['pivot_x'] == pytest.approx(20.0)
+
+
+def test_lever_arm_tilted_base_keeps_the_true_corner():
+    # Base tilted by 1 px over 20 px (skewed scan): the right corner sits higher than the left.
+    tilted = [{'label': 'T', 'pts': [[0, 0], [10, 0], [20, 29], [0, 30]]}]
+    row = _run('geom_lever_arm', {'polygons': tilted}, pivot=1)['table'][0]
+    assert row['pivot_x'] == pytest.approx(20.0)
+
+
+def test_lever_arm_fixed_point_y_up_and_typed_vertices():
+    props = _run('geom_polygon_props', {}, vertices='0,0; 2,0; 1,3; 0,3', y_up=True)
+    out = _run('geom_lever_arm', {'polygons': props['polygons']}, pivot=1, y_up=True)
+    assert out['table'][0]['pivot_x'] == pytest.approx(2.0)
+    assert out['lever_arm'] == pytest.approx(2.0 - _GX)
+    fixed = _run('geom_lever_arm', {'polygons': props['polygons']}, pivot=2, pivot_x=-1.0)
+    assert fixed['table'][0]['dx'] == pytest.approx(_GX + 1.0)
+    assert _run('geom_lever_arm', {})['table'] == []

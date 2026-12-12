@@ -255,6 +255,7 @@ export const CATEGORIES: Category[] = [
     { type: 'sci_roi_stats',          label: 'Area Statistics',     description: 'Measures statistics within a region of interest.' },
     { type: 'sci_region_props',       label: 'Region Properties',   description: 'Extracts shape properties from labeled regions (area, perimeter…).' },
     { type: 'geom_polygon_props',     label: 'Polygon Properties',  description: 'Exact area, centroid (centre of gravity) and second moments of polygons from their vertices; also accepts typed vertices.' },
+    { type: 'geom_lever_arm',         label: 'Lever Arm',           description: 'Horizontal distance from each polygon centroid to a pivot vertex (bottom-left/right) or fixed point, and moment γ·A·d.' },
     { type: 'sci_region_color_stats', label: 'Region Color Stats',  description: 'Computes color statistics per segmented region.' },
     { type: 'feat_mask_stats',        label: 'Mask Statistics',     description: 'Computes area (px and %), center of gravity, and bounding box from a binary mask. Supports intensity-weighted centroid.' },
     { type: 'sci_zone_sampler',       label: 'Zone Value Sampler',  description: 'Compares any value map (image channel or float map) between zones (mask in/out or label map): equal-size pixel samples per zone as a table, per-zone stats, median ratio.' },

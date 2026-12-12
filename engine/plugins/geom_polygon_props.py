@@ -122,6 +122,7 @@ def polygon_properties(pts):
         {'id': 'area', 'color': 'scalar', 'label': 'Area'},
         {'id': 'cx', 'color': 'scalar', 'label': 'Centroid X'},
         {'id': 'cy', 'color': 'scalar', 'label': 'Centroid Y'},
+        {'id': 'polygons', 'color': 'list', 'label': 'Polygons'},
         {'id': 'main', 'color': 'image', 'label': 'Preview'},
     ],
     params=[
@@ -136,7 +137,8 @@ class PolygonPropertiesNode(NodeProcessor):
     def process(self, inputs, params):
         image = inputs.get('image')
         polys = _collect(inputs.get('polygons')) or _parse_vertices(params.get('vertices', ''))
-        empty = {'table': [], 'data': {}, 'area': 0.0, 'cx': 0.0, 'cy': 0.0, 'main': image}
+        empty = {'table': [], 'data': {}, 'area': 0.0, 'cx': 0.0, 'cy': 0.0,
+                 'polygons': [], 'main': image}
         if not polys:
             return empty
 
@@ -180,6 +182,9 @@ class PolygonPropertiesNode(NodeProcessor):
         first = table[0]
         return {'table': table, 'data': first, 'area': first['area'],
                 'cx': first['cx'], 'cy': first['cy'],
+                # Same polygons, input coordinates: lets typed vertices feed other nodes.
+                'polygons': [{'label': p['label'], 'pts': [list(map(float, q)) for q in p['pts']]}
+                             for p in polys],
                 'main': self._preview(polys, table, image, y_up, unit)}
 
     @staticmethod
