@@ -45,7 +45,8 @@ class GeoTIFFReaderNode(NodeProcessor):
             return np.zeros_like(band, dtype=np.uint8)
         p2, p98 = np.percentile(valid, (2, 98))
         if p98 == p2:
-            return np.full_like(band, 128, dtype=np.uint8)
+            # Single valid value (e.g. a 0/1 mask): show it white on black.
+            return np.where(np.isfinite(band) & (band != 0), 255, 0).astype(np.uint8)
         scaled = np.nan_to_num((band - p2) / (p98 - p2) * 255, nan=0.0)
         return np.clip(scaled, 0, 255).astype(np.uint8)
 
@@ -67,7 +68,9 @@ class GeoTIFFReaderNode(NodeProcessor):
                         bands[bands == src.nodata] = 0
                     self._cache_data = {
                         'bands':      bands,
-                        'band_names': [f'B{i + 1}' for i in range(src.count)],
+                        # Keep the band descriptions written in the file (e.g. 'vv', 'vh'):
+                        # downstream nodes look bands up by name.
+                        'band_names': [src.descriptions[i] or f'B{i + 1}' for i in range(src.count)],
                         'crs':        str(src.crs) if src.crs else None,
                         'transform':  src.transform,
                         'nodata':     src.nodata,
