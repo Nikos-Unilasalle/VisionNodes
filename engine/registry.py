@@ -309,17 +309,26 @@ def download_file(
     raise RuntimeError(f'Failed to download {tag} from {url}: {last_err}') from last_err
 
 
+import threading as _load_threading
+
+# transformers >= 5 builds models on the 'meta' device through process-wide state,
+# so two nodes loading in parallel threads (e.g. GDINO + SAM in one graph) corrupt
+# each other's weights ("Cannot copy out of meta tensor"). Load one model at a time.
+_MODEL_LOAD_LOCK = _load_threading.RLock()
+
+
 def from_pretrained_cached(loader_fn, *args, **kwargs):
     """Call *loader_fn* online, falling back to ``local_files_only=True`` if offline."""
-    try:
-        return loader_fn(*args, **kwargs)
-    except Exception as first_err:
-        if 'local_files_only' in kwargs:
-            raise
+    with _MODEL_LOAD_LOCK:
         try:
-            return loader_fn(*args, local_files_only=True, **kwargs)
-        except Exception:
-            raise first_err
+            return loader_fn(*args, **kwargs)
+        except Exception as first_err:
+            if 'local_files_only' in kwargs:
+                raise
+            try:
+                return loader_fn(*args, local_files_only=True, **kwargs)
+            except Exception:
+                raise first_err
 
 def setup_user_overlay() -> None:
     """Make ~/.vnstudio a writable, importable package overlay (bundled only)."""
