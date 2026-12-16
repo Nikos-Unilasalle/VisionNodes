@@ -1,9 +1,11 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
   FilePlus, FolderOpen, Save, SaveAll, Undo2, Redo2,
   AlignHorizontalDistributeCenter, AlignVerticalDistributeCenter, Grid3x3,
   Image, Film, Camera, Type, Layout, GitCommit, FileCode,
-  Palette, FolderSearch, BookOpen, RefreshCw, HelpCircle, Share2, Play, Square
+  Palette, FolderSearch, BookOpen, RefreshCw, HelpCircle, Share2, Play, Square,
+  Maximize, Minimize
 } from 'lucide-react';
 import ApiKeysPanel from './ApiKeysPanel';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -53,6 +55,46 @@ interface HeaderProps {
   handleExportSvg: (format?: 'svg' | 'png') => void;
 }
 
+const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+
+/** Plein écran de la fenêtre Tauri (repli sur l'API Fullscreen du navigateur hors Tauri). */
+function useFullscreen() {
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  useEffect(() => {
+    if (!isTauri) {
+      const sync = () => setIsFullscreen(!!document.fullscreenElement);
+      document.addEventListener('fullscreenchange', sync);
+      return () => document.removeEventListener('fullscreenchange', sync);
+    }
+    const win = getCurrentWindow();
+    const sync = () => win.isFullscreen().then(setIsFullscreen).catch(() => {});
+    sync();
+    // Le raccourci ⌘⇧F, F11 ou le WM peuvent aussi changer l'état : on resynchronise au resize.
+    const unlisten = win.onResized(sync);
+    return () => { unlisten.then(f => f()); };
+  }, []);
+
+  const toggle = async () => {
+    try {
+      if (isTauri) {
+        const win = getCurrentWindow();
+        const next = !(await win.isFullscreen());
+        await win.setFullscreen(next);
+        setIsFullscreen(next);
+      } else if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else {
+        await document.documentElement.requestFullscreen();
+      }
+    } catch (e) {
+      console.error('Full screen toggle failed:', e);
+    }
+  };
+
+  return { isFullscreen, toggle };
+}
+
 const Header: React.FC<HeaderProps> = ({
   isConnected, activeCanvasId, canvases, activeFilePath,
   canUndo: canU, canRedo: canR, snapEnabled, activePaletteIndex,
@@ -68,6 +110,7 @@ const Header: React.FC<HeaderProps> = ({
   confirmUnsaved, loadProjectFromPath, loadTemplate,
   setShowAbout, handleExportSvg,
 }) => {
+  const { isFullscreen, toggle: toggleFullscreen } = useFullscreen();
   return (
     <header className="h-10 bg-[#3d4452] border-b border-[#4f5b6b] flex items-center justify-between px-4 z-50">
       <div className="flex items-center gap-3">
@@ -366,6 +409,14 @@ const Header: React.FC<HeaderProps> = ({
 
          <div className="w-[1px] h-4 bg-white/10 mx-0.5" />
          <ApiKeysPanel />
+
+         <button
+           onClick={toggleFullscreen}
+           title={isFullscreen ? 'Exit Full Screen (⌘⇧F)' : 'Full Screen (⌘⇧F)'}
+           className={`p-1.5 rounded-lg transition-all border ${isFullscreen ? 'bg-accent/20 text-accent border-accent/30' : 'bg-white/5 hover:bg-white/10 text-gray-400 border-white/5'}`}
+         >
+           {isFullscreen ? <Minimize size={14} /> : <Maximize size={14} />}
+         </button>
       </div>
     </header>
   );
