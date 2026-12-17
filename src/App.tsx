@@ -18,6 +18,7 @@ import type { ExposedParam } from './components/NodeInspectorPanel';
 import { AnimatePresence } from 'framer-motion';
 import { save, open } from '@tauri-apps/plugin-dialog';
 import { writeTextFile, writeFile, readDir, readTextFile } from '@tauri-apps/plugin-fs';
+import { resolveProjectPaths } from './utils/projectPaths';
 import { ask } from '@tauri-apps/plugin-dialog';
 
 import { listen } from '@tauri-apps/api/event';
@@ -1162,7 +1163,7 @@ function App() {
         try {
           const content = await readTextFile(filePath);
           const { nodes: rawNodes, edges: newEdges } = JSON.parse(content);
-          const newNodes = rawNodes.map((n: any) =>
+          const newNodes = resolveProjectPaths(rawNodes, filePath).map((n: any) =>
             n.type === 'canvas_reroute'
               ? { ...n, style: { ...n.style, width: 8, height: (typeof n.style?.height === 'number' && n.style.height >= 24) ? n.style.height : 48 } }
               : n

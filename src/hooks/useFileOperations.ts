@@ -4,6 +4,7 @@ import { writeTextFile, readTextFile, rename, readDir } from '@tauri-apps/plugin
 import { CUSTOM_COMPONENT_TYPES } from '../data/nodeTypes';
 import { normalizeEdgeHandles } from '../utils/normalizeEdgeHandles';
 import { restoreDynamicPorts } from '../utils/restoreDynamicPorts';
+import { resolveProjectPaths, relativizeProjectPaths } from '../utils/projectPaths';
 
 /** Saved handles brought in line with what the current nodes draw. */
 function repairGraph(nodes: any[], edges: any[], schemas: any[] | undefined) {
@@ -45,9 +46,11 @@ export function useFileOperations({
   pluginSchemas,
 }: any) {
 
-  const buildProjectContent = useCallback(() => {
+  /** Path params inside the .vn folder are saved as "./x" (see utils/projectPaths). */
+  const buildProjectContent = useCallback((vnPath: string) => {
     const ui = { previewSize, previewPos, activePaletteIndex, visualizedNodeId };
-    return JSON.stringify({ nodes: canvasNodes, edges: canvasEdges, ui }, null, 2);
+    const nodes = relativizeProjectPaths(canvasNodes, vnPath);
+    return JSON.stringify({ nodes, edges: canvasEdges, ui }, null, 2);
   }, [canvasNodes, canvasEdges, previewSize, previewPos, activePaletteIndex, visualizedNodeId]);
 
   const saveProject = useCallback(async () => {
@@ -60,7 +63,7 @@ export function useFileOperations({
         });
       }
       if (path) {
-        await writeTextFile(path, buildProjectContent());
+        await writeTextFile(path, buildProjectContent(path));
         setActiveFilePath(path);
         pushNotification(`Saved → ${path.split(/[\\/]/).pop()}`, 'info');
         if (workDir && path.startsWith(workDir)) refreshWorkDir(workDir);
@@ -78,7 +81,7 @@ export function useFileOperations({
         filters: [{ name: 'VisionNodes Project', extensions: ['vn'] }]
       });
       if (path) {
-        await writeTextFile(path, buildProjectContent());
+        await writeTextFile(path, buildProjectContent(path));
         setActiveFilePath(path);
         pushNotification(`Saved As → ${path.split(/[\\/]/).pop()}`, 'info');
         if (workDir && path.startsWith(workDir)) refreshWorkDir(workDir);
@@ -98,7 +101,7 @@ export function useFileOperations({
           filters: [{ name: 'VisionNodes Project', extensions: ['vn'] }]
         });
         if (!basePath) return;
-        await writeTextFile(basePath, buildProjectContent());
+        await writeTextFile(basePath, buildProjectContent(basePath));
         setActiveFilePath(basePath);
         return;
       }
@@ -112,7 +115,7 @@ export function useFileOperations({
         const stem = numMatch[1];
         const nextN = parseInt(numMatch[2], 10) + 1;
         const nextPath = `${dir}${stem} ${String(nextN).padStart(2, '0')}.vn`;
-        await writeTextFile(nextPath, buildProjectContent());
+        await writeTextFile(nextPath, buildProjectContent(nextPath));
         setActiveFilePath(nextPath);
         pushNotification(`Saved → ${nextPath.split(/[\\/]/).pop()}`, 'info');
         if (workDir && nextPath.startsWith(workDir)) refreshWorkDir(workDir);
@@ -120,7 +123,7 @@ export function useFileOperations({
         const path01 = `${dir}${filename} 01.vn`;
         const path02 = `${dir}${filename} 02.vn`;
         await rename(basePath, path01);
-        await writeTextFile(path02, buildProjectContent());
+        await writeTextFile(path02, buildProjectContent(path02));
         setActiveFilePath(path02);
         pushNotification(`Renamed → ${path01.split(/[\\/]/).pop()} · Saved → ${path02.split(/[\\/]/).pop()}`, 'info');
         if (workDir && path02.startsWith(workDir)) refreshWorkDir(workDir);
@@ -136,7 +139,7 @@ export function useFileOperations({
       const content = await readTextFile(filePath);
       const { nodes: rawNodes, edges: rawEdges, ui } = JSON.parse(content);
       const { nodes: newNodes, edges: newEdges } = repairGraph(
-        rawNodes.map((n: any) =>
+        resolveProjectPaths(rawNodes, filePath).map((n: any) =>
           n.type === 'canvas_reroute' ? { ...n, style: { ...n.style, width: 8, height: (typeof n.style?.height === 'number' && n.style.height >= 24) ? n.style.height : 48 } } : n
         ),
         rawEdges,
