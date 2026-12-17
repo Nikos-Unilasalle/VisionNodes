@@ -89,6 +89,12 @@ def _class_outputs(contours: list | None, params: dict, kept_ids: list[int]) -> 
         {'id': 'others',    'label': 'Others {name: [ids]}', 'color': 'dict'},
     ],
     params=[
+        # ── Class names (always visible; used by the Class / Others outputs) ──
+        {'id': 'class_name', 'label': 'Class Name', 'type': 'string',
+         'default': DEFAULT_CLASS_NAME},
+        {'id': 'others_class_name', 'label': 'Others Class Name', 'type': 'string',
+         'default': DEFAULT_OTHERS_NAME},
+
         # ── Size (always visible) ─────────────────────────────────────────────
         {'id': 'min_size', 'label': 'Min Size (px²)', 'type': 'int',
          'default': 20, 'min': 1, 'max': 50000},
@@ -141,12 +147,6 @@ def _class_outputs(contours: list | None, params: dict, kept_ids: list[int]) -> 
         {'id': 'max_eccentricity', 'label': 'Max e',  'type': 'float',
          'default': 0.90, 'min': 0.0, 'max': 1.0, 'step': 0.05},
 
-        # ── Section: Class (Contours mode only) ──────────────────────────────
-        {'id': '_sec_class', 'label': 'Class', 'type': 'section'},
-        {'id': 'class_name', 'label': 'Class Name', 'type': 'string',
-         'default': DEFAULT_CLASS_NAME},
-        {'id': 'others_class_name', 'label': 'Others Class Name', 'type': 'string',
-         'default': DEFAULT_OTHERS_NAME},
     ],
 )
 class ShapeGateNode(NodeProcessor):
