@@ -20,13 +20,35 @@ def _to_uint8_bgr(img) -> np.ndarray:
     return img
 
 
+DEFAULT_CLASS_NAME = 'Kept'
+DEFAULT_OTHERS_NAME = 'Others'
+
+
+def _name(params: dict, key: str, default: str) -> str:
+    return str(params.get(key, default) or '').strip() or default
+
+
+def _class_outputs(contours: list | None, params: dict, kept_ids: list[int]) -> dict:
+    """Class = {class name: kept ids}; Others = {others name: every other object id}
+    (rejected by shape, by reference coverage or by size). Ids index the Contours
+    input. Both None in mask mode: component labels are not stable object IDs."""
+    if not contours:
+        return {'class': None, 'others': None}
+    kept = set(kept_ids)
+    others = [i for i in range(len(contours)) if i not in kept]
+    return {
+        'class': {_name(params, 'class_name', DEFAULT_CLASS_NAME): list(kept_ids)},
+        'others': {_name(params, 'others_class_name', DEFAULT_OTHERS_NAME): others},
+    }
+
+
 @vision_node(
     type_id='feat_shape_gate',
     label='Shape Gate',
     category='segmentation',
     icon='Circle',
     description=(
-        'Filters connected regions by shape descriptors (ch1 — Décrire une forme).\n\n'
+        'Filters connected regions by shape descriptors (see book ch1, Describing a shape).\n\n'
         'Circularity C = 4π·A/P²: 1.0=perfect circle, drops when elongated OR edge rough.\n'
         'Aspect Ratio (elongation) E = L_max/L_min from oriented bbox: 1.0=square, high=elongated.\n'
         'Solidity S = A/A_convex: 1.0=fully convex, drops when concavities/fusions present.\n'
@@ -36,6 +58,10 @@ def _to_uint8_bgr(img) -> np.ndarray:
         'Rectangularity R = A/A_rect (oriented bbox): 1.0=perfect rectangle, π/4≈0.785 for an ellipse.\n\n'
         'Connect Contours (e.g. SAM Auto) to judge each object separately: touching objects '
         'would otherwise merge into one region of the mask.\n'
+        'With Contours connected, the Class output names the kept objects '
+        '{Class Name: [object ids]} and the Others output every other object '
+        '{Others Class Name: [object ids]} (rejected by shape, reference coverage or size), '
+        'ready for Stone Calepinage or any node taking classes.\n'
         'Connect a Reference Mask to pre-select objects (e.g. by colour): an object is only '
         'judged if enough of its pixels lie in that mask; the others are ignored, so area '
         'shares are computed among the selected objects only.\n'
@@ -59,6 +85,8 @@ def _to_uint8_bgr(img) -> np.ndarray:
         {'id': 'count',     'label': 'Count',         'color': 'scalar'},
         {'id': 'kept_area_pct',   'label': 'Kept Area (% image)',   'color': 'scalar'},
         {'id': 'kept_area_share', 'label': 'Kept Area (% objects)', 'color': 'scalar'},
+        {'id': 'class',     'label': 'Class {name: [ids]}', 'color': 'dict'},
+        {'id': 'others',    'label': 'Others {name: [ids]}', 'color': 'dict'},
     ],
     params=[
         # ── Size (always visible) ─────────────────────────────────────────────
@@ -67,8 +95,8 @@ def _to_uint8_bgr(img) -> np.ndarray:
         {'id': 'min_ref_coverage', 'label': 'Min Reference Coverage (%)', 'type': 'float',
          'default': 50.0, 'min': 0.0, 'max': 100.0, 'step': 5.0},
 
-        # ── Section: Bord (contour quality) ──────────────────────────────────
-        {'id': '_sec_bord', 'label': 'Bord', 'type': 'section'},
+        # ── Section: Edge (contour quality) ──────────────────────────────────
+        {'id': '_sec_bord', 'label': 'Edge', 'type': 'section'},
 
         {'id': 'use_circularity', 'label': 'Circularity  C = 4πA/P²', 'type': 'bool',
          'default': True},
@@ -80,8 +108,8 @@ def _to_uint8_bgr(img) -> np.ndarray:
         {'id': 'min_convexity',   'label': 'Min Cv', 'type': 'float',
          'default': 0.80, 'min': 0.0, 'max': 1.0, 'step': 0.05},
 
-        # ── Section: Forme (global shape) ─────────────────────────────────────
-        {'id': '_sec_forme', 'label': 'Forme', 'type': 'section'},
+        # ── Section: Shape (global shape) ─────────────────────────────────────
+        {'id': '_sec_forme', 'label': 'Shape', 'type': 'section'},
 
         {'id': 'use_roundness',   'label': 'Roundness  Rd = 4A/πL²',  'type': 'bool',
          'default': False},
@@ -98,8 +126,8 @@ def _to_uint8_bgr(img) -> np.ndarray:
         {'id': 'min_rectangularity', 'label': 'Min R', 'type': 'float',
          'default': 0.80, 'min': 0.0, 'max': 1.0, 'step': 0.05},
 
-        # ── Section: Élongation (elongation) ──────────────────────────────────
-        {'id': '_sec_elon', 'label': 'Élongation', 'type': 'section'},
+        # ── Section: Elongation ───────────────────────────────────────────────
+        {'id': '_sec_elon', 'label': 'Elongation', 'type': 'section'},
 
         {'id': 'use_aspect',       'label': 'Aspect Ratio  E = L/l',  'type': 'bool',
          'default': False},
@@ -112,6 +140,13 @@ def _to_uint8_bgr(img) -> np.ndarray:
          'default': False},
         {'id': 'max_eccentricity', 'label': 'Max e',  'type': 'float',
          'default': 0.90, 'min': 0.0, 'max': 1.0, 'step': 0.05},
+
+        # ── Section: Class (Contours mode only) ──────────────────────────────
+        {'id': '_sec_class', 'label': 'Class', 'type': 'section'},
+        {'id': 'class_name', 'label': 'Class Name', 'type': 'string',
+         'default': DEFAULT_CLASS_NAME},
+        {'id': 'others_class_name', 'label': 'Others Class Name', 'type': 'string',
+         'default': DEFAULT_OTHERS_NAME},
     ],
 )
 class ShapeGateNode(NodeProcessor):
@@ -128,7 +163,7 @@ class ShapeGateNode(NodeProcessor):
             return {
                 'mask_kept': None, 'mask_rej': None,
                 'main': img, 'main_preview': self._last_preview, 'count': 0,
-                'kept_area_pct': 0.0, 'kept_area_share': 0.0,
+                'kept_area_pct': 0.0, 'kept_area_share': 0.0, 'class': None, 'others': None,
             }
 
         contours_in = inputs.get('contours')
@@ -169,16 +204,16 @@ class ShapeGateNode(NodeProcessor):
             ref_bin = r > 0
 
         def _objects():
-            """Yield (pixel mask, outer contour) per object."""
+            """Yield (object index, pixel mask, outer contour) per object."""
             if use_contours:
                 # One object per polygon: overlapping/touching objects stay separate.
-                for poly in contours_in:
+                for idx, poly in enumerate(contours_in):
                     pts = np.asarray(poly, dtype=np.int32).reshape(-1, 1, 2)
                     if len(pts) < 3:
                         continue
                     comp = np.zeros((h, w), dtype=np.uint8)
                     cv2.fillPoly(comp, [pts], 1)
-                    yield comp, pts
+                    yield idx, comp, pts
                 return
             m = mask_in
             if m.ndim == 3:
@@ -189,15 +224,17 @@ class ShapeGateNode(NodeProcessor):
                 comp = (labels == lbl).astype(np.uint8)
                 cnts, _ = cv2.findContours(comp, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
                 if cnts:
-                    yield comp, max(cnts, key=cv2.contourArea)
+                    yield lbl, comp, max(cnts, key=cv2.contourArea)
 
         mask_kept = np.zeros((h, w), dtype=np.uint8)
         mask_rej  = np.zeros((h, w), dtype=np.uint8)
 
         component_info = []
         kept = 0
+        kept_ids: list[int] = []
+        rejected_ids: list[int] = []
 
-        for comp, cnt in _objects():
+        for idx, comp, cnt in _objects():
             area = float(np.sum(comp))
             if area < min_size:
                 continue
@@ -260,8 +297,10 @@ class ShapeGateNode(NodeProcessor):
             if passes:
                 mask_kept[pixel_mask] = 255
                 kept += 1
+                kept_ids.append(idx)
             else:
                 mask_rej[pixel_mask] = 255
+                rejected_ids.append(idx)
 
             bx, by, bw, bh = cv2.boundingRect(cnt)
             component_info.append((bx, by, bw, bh, passes, circ, ar, solidity, convexity,
@@ -332,4 +371,5 @@ class ShapeGateNode(NodeProcessor):
             'count':        float(kept),
             'kept_area_pct':   round(kept_area_pct, 3),
             'kept_area_share': round(kept_area_share, 3),
+            **_class_outputs(contours_in if use_contours else None, params, kept_ids),
         }

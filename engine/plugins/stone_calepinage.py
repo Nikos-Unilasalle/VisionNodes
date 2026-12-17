@@ -126,6 +126,15 @@ def _get_font(size: int):
     return font
 
 
+def _text_width(text: str, px: int) -> int:
+    """Rendered width of `text` in pixels at font size `px` (rough estimate without PIL)."""
+    font = _get_font(px)
+    if font is None or not hasattr(font, 'getbbox'):
+        return int(len(text) * px * 0.6)
+    left, _, right, _ = font.getbbox(text)
+    return int(right - left)
+
+
 def _put_unicode_text(img: np.ndarray, text: str, org: tuple,
                       color_bgr: tuple, px: int) -> np.ndarray:
     """Draw accented/unicode text onto a BGR image via PIL. org = baseline-left
@@ -186,7 +195,7 @@ def _put_unicode_text(img: np.ndarray, text: str, org: tuple,
          'default': 245, 'min': 0, 'max': 255},
         {'id': 'class_filter',   'label': 'Show Only Class (empty = all)', 'type': 'string',
          'default': ''},
-        {'id': 'others_mode',    'label': 'Other Classes', 'type': 'enum',
+        {'id': 'others_mode',    'label': 'Other / Unclassified', 'type': 'enum',
          'options': ['Hide', 'Grey'], 'default': 1},
     ] + _color_slot_params(),
     colorable=True,
@@ -233,7 +242,10 @@ class StoneCalepinageNode(NodeProcessor):
         sw = row_h - 8  # swatch size
         # Box dimensions
         n = len(type_colors)
-        box_w = 240
+        text_px = max(11, int(28 * font_scale / 0.45 * 0.6))
+        box_w = max(240, pad * 3 + sw + 8 + max(
+            _text_width(f'{name} ({counts.get(name, 0)})', text_px) for name in type_colors))
+        box_w = min(box_w, canvas.shape[1] - 2 * pad)
         box_h = pad * 2 + n * row_h
         x0, y0 = pad, pad
         # Semi-opaque white panel
@@ -249,7 +261,7 @@ class StoneCalepinageNode(NodeProcessor):
             cv2.rectangle(canvas, (x0 + pad, y), (x0 + pad + sw, y + sw), (40, 40, 40), 1)
             label = f'{type_name} ({cnt})'
             _put_unicode_text(canvas, label, (x0 + pad + sw + 8, y + sw - 2),
-                              (20, 20, 20), max(11, int(28 * font_scale / 0.45 * 0.6)))
+                              (20, 20, 20), text_px)
             y += row_h
 
     def process(self, inputs: dict, params: dict) -> dict:
@@ -308,8 +320,9 @@ class StoneCalepinageNode(NodeProcessor):
             type_name = id_to_type.get(sid)
             matched = (not class_filter) or (type_name == class_filter)
 
-            # Class filter: hide non-matching stones entirely…
-            if not matched and not others_grey:
+            # Hide mode: drop non-matching stones and stones absent from the
+            # classes dict (e.g. objects a Shape Gate did not pre-select).
+            if not others_grey and (not matched or type_name is None):
                 continue
             # …or render them in grey for context.
             color = type_colors.get(type_name, _UNKNOWN_COLOR) if matched else _UNKNOWN_COLOR
